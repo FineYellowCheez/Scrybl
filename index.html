@@ -1,0 +1,4286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unified AI Dot Loader</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      color: #ffffff;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* Full-viewport centered stage containing only the pure white dots */
+    #stage {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    svg#loader {
+      width: min(88vw, 88vh, 560px);
+      height: min(88vw, 88vh, 560px);
+      overflow: visible;
+      display: block;
+    }
+
+    .dot-bridge,
+    .dot-core {
+      fill: #ffffff;
+      will-change: transform;
+    }
+
+    /* Minimal, unobtrusive bottom-center prompt dock */
+    #ai-dock {
+      position: fixed;
+      bottom: max(20px, env(safe-area-inset-bottom, 20px));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: min(92vw, 460px);
+    }
+
+    #status-pill {
+      font-size: 12px;
+      letter-spacing: 0.03em;
+      color: rgba(255, 255, 255, 0.72);
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 5px 12px;
+      border-radius: 9999px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.28s ease, transform 0.28s ease;
+      pointer-events: none;
+      text-align: center;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #status-pill.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    #controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .pill-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      padding: 10px 18px;
+      border-radius: 9999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      opacity: 0.42;
+      transition: opacity 0.25s ease, background 0.25s ease, border-color 0.25s ease, color 0.25s ease, transform 0.2s ease;
+      touch-action: manipulation;
+    }
+
+    .pill-btn:hover,
+    .pill-btn:focus-visible,
+    .pill-btn.active {
+      opacity: 1;
+      background: rgba(255, 255, 255, 0.13);
+      border-color: rgba(255, 255, 255, 0.34);
+      color: #ffffff;
+      outline: none;
+    }
+
+    .pill-btn:active {
+      transform: scale(0.97);
+    }
+
+    #prompt-form {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      background: rgba(18, 18, 18, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      border-radius: 9999px;
+      padding: 4px 6px 4px 16px;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75);
+      transition: border-color 0.2s ease;
+    }
+
+    #prompt-form:focus-within {
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+
+    #prompt-input {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: none;
+      color: #ffffff;
+      font-size: 14px;
+      outline: none;
+      padding: 8px 4px;
+    }
+
+    #prompt-input::placeholder {
+      color: rgba(255, 255, 255, 0.4);
+    }
+
+    .icon-btn {
+      appearance: none;
+      border: none;
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      margin-left: 4px;
+      flex-shrink: 0;
+      transition: background 0.2s ease, transform 0.15s ease;
+      touch-action: manipulation;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.26);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.94);
+    }
+
+    .icon-btn.ghost {
+      background: transparent;
+      color: rgba(255, 255, 255, 0.55);
+    }
+
+    .icon-btn.ghost:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <svg id="loader" viewBox="-230 -230 460 460" aria-label="AI dot loader">
+      <defs>
+        <!-- Dynamic liquid-mercury metaball filter (smoothly disengaged for crisp sculptures) -->
+        <filter id="goo" x="-45%" y="-45%" width="190%" height="190%" color-interpolation-filters="sRGB">
+          <feGaussianBlur id="goo-blur" in="SourceGraphic" stdDeviation="6.2" result="blur" />
+          <feColorMatrix
+            id="goo-matrix"
+            in="blur"
+            mode="matrix"
+            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 9.5 -3.4"
+            result="goo"
+          />
+          <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+        </filter>
+      </defs>
+      <!-- Dual optical layers: soft liquid-bridge layer + crisp unfiltered core layer -->
+      <g id="goo-layer" filter="url(#goo)"></g>
+      <g id="crisp-layer"></g>
+    </svg>
+  </div>
+
+  <!-- Minimal Monochrome AI Prompt Dock -->
+  <div id="ai-dock">
+    <div id="status-pill" role="status" aria-live="polite"></div>
+
+    <div id="controls-row">
+      <button id="open-prompt-btn" class="pill-btn" type="button" aria-label="Shape dots with AI">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>
+        </svg>
+        <span>Shape with AI</span>
+      </button>
+
+      <button id="auto-btn" class="pill-btn hidden" type="button" aria-label="Return to autonomous dot animations">
+        <span>Auto</span>
+      </button>
+    </div>
+
+    <form id="prompt-form" class="hidden" autocomplete="off">
+      <input
+        id="prompt-input"
+        type="text"
+        maxlength="140"
+        placeholder="Describe literally anything... (e.g. skateboarder, t-rex, grand piano)"
+        aria-label="Describe an animated shape or scene for the dots to form"
+      />
+      <button id="submit-prompt-btn" class="icon-btn" type="submit" aria-label="Generate dot animation">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12h14M13 5l7 7-7 7"/>
+        </svg>
+      </button>
+      <button id="cancel-prompt-btn" class="icon-btn ghost" type="button" aria-label="Close prompt">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </form>
+  </div>
+
+  <script>
+    (() => {
+      // =========================================================================
+      // 1. CORE SIMULATION CONSTANTS & DOM REFERENCES
+      // =========================================================================
+      const MAX_DOTS = 210;
+      const AUTO_DOT_COUNT = 12;
+      const THINKING_DOT_COUNT = 16;
+      const BEHAVIOR_COUNT = 24;
+      const TWO_PI = Math.PI * 2;
+      const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+      const AI_ENDPOINTS = {
+        visionModel: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-image:generateContent",
+        vectorModel: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+        apiKey: "", // Leave empty so Canvas injects the runtime API key automatically
+        networkTimeoutMs: 22000
+      };
+
+      const gooLayer = document.getElementById("goo-layer");
+      const crispLayer = document.getElementById("crisp-layer");
+      const gooBlur = document.getElementById("goo-blur");
+      const gooMatrix = document.getElementById("goo-matrix");
+
+      const statusPill = document.getElementById("status-pill");
+      const controlsRow = document.getElementById("controls-row");
+      const openPromptBtn = document.getElementById("open-prompt-btn");
+      const autoBtn = document.getElementById("auto-btn");
+      const promptForm = document.getElementById("prompt-form");
+      const promptInput = document.getElementById("prompt-input");
+      const cancelPromptBtn = document.getElementById("cancel-prompt-btn");
+
+      const bridgeEls = [];
+      const coreEls = [];
+      const SVG_NS = "http://www.w3.org/2000/svg";
+
+      for (let i = 0; i < MAX_DOTS; i++) {
+        const b = document.createElementNS(SVG_NS, "circle");
+        b.setAttribute("class", "dot-bridge");
+        b.setAttribute("cx", "0");
+        b.setAttribute("cy", "0");
+        b.setAttribute("r", "0");
+        gooLayer.appendChild(b);
+        bridgeEls.push(b);
+
+        const c = document.createElementNS(SVG_NS, "circle");
+        c.setAttribute("class", "dot-core");
+        c.setAttribute("cx", "0");
+        c.setAttribute("cy", "0");
+        c.setAttribute("r", "0");
+        crispLayer.appendChild(c);
+        coreEls.push(c);
+      }
+
+      // =========================================================================
+      // 2. MATH, RANDOM SHUFFLE BAG & C^4 SMOOTHERSTEP UTILITIES
+      // =========================================================================
+      function randomFloat() {
+        if (window.crypto && window.crypto.getRandomValues) {
+          const arr = new Uint32Array(1);
+          window.crypto.getRandomValues(arr);
+          return arr[0] / 4294967296;
+        }
+        return Math.random();
+      }
+
+      function randomRange(min, max) {
+        return min + randomFloat() * (max - min);
+      }
+
+      function rotate(x, y, angle) {
+        const ca = Math.cos(angle);
+        const sa = Math.sin(angle);
+        return { x: x * ca - y * sa, y: x * sa + y * ca };
+      }
+
+      // 9th-degree C^4 septic smootherstep: zero 1st, 2nd, 3rd, and 4th derivatives at endpoints
+      function smootherstepC4(u) {
+        if (u <= 0) return 0;
+        if (u >= 1) return 1;
+        const u2 = u * u;
+        const u5 = u2 * u2 * u;
+        return u5 * (126 - 420 * u + 540 * u2 - 315 * u2 * u + 70 * u2 * u2);
+      }
+
+      function smootherstepC4Derivative(u) {
+        if (u <= 0 || u >= 1) return 0;
+        const oneMinusU = 1 - u;
+        const t = u * oneMinusU;
+        return 630 * t * t * t * t;
+      }
+
+      let shuffleBag = [];
+      let lastBehaviorId = -1;
+
+      function refillBag() {
+        shuffleBag = Array.from({ length: BEHAVIOR_COUNT }, (_, i) => i);
+        for (let i = shuffleBag.length - 1; i > 0; i--) {
+          const j = Math.floor(randomFloat() * (i + 1));
+          const tmp = shuffleBag[i];
+          shuffleBag[i] = shuffleBag[j];
+          shuffleBag[j] = tmp;
+        }
+        if (shuffleBag[shuffleBag.length - 1] === lastBehaviorId && shuffleBag.length > 1) {
+          const tmp = shuffleBag[0];
+          shuffleBag[0] = shuffleBag[shuffleBag.length - 1];
+          shuffleBag[shuffleBag.length - 1] = tmp;
+        }
+      }
+
+      function createAutoState(isInitial = false) {
+        if (shuffleBag.length === 0) refillBag();
+        const id = shuffleBag.pop();
+        lastBehaviorId = id;
+        return {
+          mode: "auto",
+          id,
+          dir: randomFloat() < 0.5 ? 1 : -1,
+          angle: isInitial ? 0 : randomRange(0, TWO_PI),
+          speed: randomRange(0.92, 1.15),
+          phase: randomRange(0, TWO_PI),
+          holdDuration: randomRange(2.4, 3.8)
+        };
+      }
+
+      function createThinkingState() {
+        return {
+          mode: "thinking",
+          id: -1,
+          dir: 1,
+          angle: 0,
+          speed: 1.25,
+          phase: 0,
+          holdDuration: 9999
+        };
+      }
+
+      function createCustomState(spec) {
+        return {
+          mode: "custom",
+          id: -2,
+          dir: 1,
+          angle: 0,
+          speed: 1.0,
+          phase: 0,
+          holdDuration: 9999,
+          viscosity: spec.viscosity,
+          customDots: spec.dots,
+          motionMod: spec.motionMod || null
+        };
+      }
+
+      // =========================================================================
+      // 3. OPTIMAL 1-TO-1 HUNGARIAN SLOT MATCHING (PREVENTS PATH TANGLING)
+      // =========================================================================
+      function solveHungarian(costMatrix, n) {
+        const u = new Float64Array(n + 1);
+        const v = new Float64Array(n + 1);
+        const p = new Int32Array(n + 1);
+        const way = new Int32Array(n + 1);
+
+        for (let i = 1; i <= n; i++) {
+          p[0] = i;
+          let j0 = 0;
+          const minv = new Float64Array(n + 1).fill(Infinity);
+          const used = new Uint8Array(n + 1);
+
+          do {
+            used[j0] = 1;
+            const i0 = p[j0];
+            let delta = Infinity;
+            let j1 = 0;
+
+            for (let j = 1; j <= n; j++) {
+              if (!used[j]) {
+                const cur = costMatrix[(i0 - 1) * n + (j - 1)] - u[i0] - v[j];
+                if (cur < minv[j]) {
+                  minv[j] = cur;
+                  way[j] = j0;
+                }
+                if (minv[j] < delta) {
+                  delta = minv[j];
+                  j1 = j;
+                }
+              }
+            }
+
+            for (let j = 0; j <= n; j++) {
+              if (used[j]) {
+                u[p[j]] += delta;
+                v[j] -= delta;
+              } else {
+                minv[j] -= delta;
+              }
+            }
+            j0 = j1;
+          } while (p[j0] !== 0);
+
+          do {
+            const j1 = way[j0];
+            p[j0] = p[j1];
+            j0 = j1;
+          } while (j0 !== 0);
+        }
+
+        const assignment = new Int32Array(n);
+        for (let j = 1; j <= n; j++) {
+          assignment[p[j] - 1] = j - 1;
+        }
+        return assignment;
+      }
+
+      function computeOptimalMapping(fromDots, toDots) {
+        let activeA = 0;
+        let activeB = 0;
+        for (let i = 0; i < MAX_DOTS; i++) {
+          if (fromDots[i].active) activeA++;
+          if (toDots[i].active) activeB++;
+        }
+        const m = Math.max(1, Math.min(MAX_DOTS, Math.max(activeA, activeB)));
+        const cost = new Float64Array(m * m);
+
+        for (let i = 0; i < m; i++) {
+          const a = fromDots[i];
+          for (let j = 0; j < m; j++) {
+            const b = toDots[j];
+            const dx = a.x - b.x;
+            const dy = a.y - b.y;
+            const dvx = (a.vx || 0) - (b.vx || 0);
+            const dvy = (a.vy || 0) - (b.vy || 0);
+            cost[i * m + j] = dx * dx + dy * dy + 0.25 * (dvx * dvx + dvy * dvy);
+          }
+        }
+
+        const subAssign = solveHungarian(cost, m);
+        const fullAssign = new Int32Array(MAX_DOTS);
+        for (let i = 0; i < m; i++) fullAssign[i] = subAssign[i];
+        for (let i = m; i < MAX_DOTS; i++) fullAssign[i] = i;
+        return fullAssign;
+      }
+
+      // =========================================================================
+      // 4. 24 INFINITELY DIFFERENTIABLE (C^\infty) AUTONOMOUS DOT BEHAVIORS
+      // =========================================================================
+      function evaluateAutoBehavior(state, tRaw) {
+        const t = tRaw * state.speed * state.dir + state.phase;
+        const dots = new Array(MAX_DOTS);
+        let viscosity = 0.72;
+
+        for (let i = 0; i < MAX_DOTS; i++) {
+          dots[i] = { x: 0, y: 0, r: 0, active: false };
+        }
+
+        const N = AUTO_DOT_COUNT;
+
+        switch (state.id) {
+          case 0: {
+            viscosity = 0.96;
+            const pulse = 32 + 10 * Math.sin(t * 2.2);
+            for (let i = 0; i < N; i++) {
+              const a = (i / N) * TWO_PI + t * 0.45;
+              const rad = pulse * 0.42 * (0.75 + 0.25 * Math.sin(t * 1.8 + i));
+              dots[i] = { x: Math.cos(a) * rad, y: Math.sin(a) * rad, r: pulse * 0.56, active: true };
+            }
+            break;
+          }
+          case 1: {
+            viscosity = 0.34;
+            for (let i = 0; i < N; i++) {
+              const u = (i / (N - 1)) * 2 - 1;
+              const x = u * 136;
+              const wave = Math.sin(t * 3.2 - u * 3.4);
+              const env = Math.cos(u * Math.PI * 0.46);
+              const y = wave * 34 * env;
+              const r = 10.5 + 4.8 * Math.cos(t * 3.2 - u * 3.4) * env;
+              dots[i] = { x, y, r, active: true };
+            }
+            break;
+          }
+          case 2: {
+            viscosity = 0.28;
+            for (let i = 0; i < N; i++) {
+              const strand = i % 2 === 0 ? 1 : -1;
+              const idx = Math.floor(i / 2);
+              const u = (idx / (N / 2 - 1)) * 2 - 1;
+              const y = u * 132;
+              const phase = t * 2.4 + u * 3.1;
+              const x = Math.sin(phase) * 68 * strand;
+              const z = Math.cos(phase) * strand;
+              const r = 11.5 + 4.2 * z;
+              dots[i] = { x, y, r, active: true };
+            }
+            break;
+          }
+          case 3: {
+            viscosity = 0.32;
+            for (let i = 0; i < N; i++) {
+              if (i < 3) {
+                const a = t * 2.1 + (i * TWO_PI) / 3;
+                dots[i] = { x: Math.cos(a) * 10, y: Math.sin(a) * 10, r: 22, active: true };
+              } else {
+                const idx = i - 3;
+                const ring = idx < 4 ? 64 : 114;
+                const spd = idx < 4 ? 1.85 : -1.15;
+                const count = idx < 4 ? 4 : 5;
+                const slot = idx < 4 ? idx : idx - 4;
+                const a = t * spd + (slot / count) * TWO_PI;
+                dots[i] = {
+                  x: Math.cos(a) * ring,
+                  y: Math.sin(a) * ring,
+                  r: idx < 4 ? 12.5 : 10.5,
+                  active: true
+                };
+              }
+            }
+            break;
+          }
+          case 4: {
+            viscosity = 0.92;
+            const sep = 66 + 44 * Math.sin(t * 1.9);
+            for (let i = 0; i < N; i++) {
+              const half = i < N / 2 ? -1 : 1;
+              const idx = i % (N / 2);
+              const a = (idx / (N / 2)) * TWO_PI + t * 1.4 * half;
+              const wobble = 14 + 5 * Math.sin(t * 2.8 + idx);
+              dots[i] = {
+                x: half * sep + Math.cos(a) * wobble,
+                y: Math.sin(a) * wobble,
+                r: 17.5 + 2.5 * Math.cos(t * 2.2 + idx),
+                active: true
+              };
+            }
+            break;
+          }
+          case 5: {
+            viscosity = 0.56;
+            for (let i = 0; i < N; i++) {
+              const a = (i / N) * TWO_PI + t * 0.55;
+              const star = 1 + 0.52 * Math.cos(4 * a) * (0.65 + 0.35 * Math.sin(t * 2.3));
+              const rad = (76 + 18 * Math.sin(t * 1.9)) * star;
+              dots[i] = {
+                x: Math.cos(a) * rad,
+                y: Math.sin(a) * rad,
+                r: 12.5 + 3.5 * Math.cos(4 * a),
+                active: true
+              };
+            }
+            break;
+          }
+          case 6: {
+            viscosity = 0.38;
+            const swing = Math.sin(t * 2.6);
+            const leftSwing = Math.max(0, -swing);
+            const rightSwing = Math.max(0, swing);
+            for (let i = 0; i < N; i++) {
+              const pair = Math.floor(i / 2);
+              const sub = i % 2;
+              const baseX = (pair - 2.5) * 32;
+              let dx = 0;
+              let dy = 0;
+              if (pair === 0) {
+                const ang = leftSwing * 0.65;
+                dx = -Math.sin(ang) * 78;
+                dy = (1 - Math.cos(ang)) * -78;
+              } else if (pair === 5) {
+                const ang = rightSwing * 0.65;
+                dx = Math.sin(ang) * 78;
+                dy = (1 - Math.cos(ang)) * -78;
+              }
+              dots[i] = { x: baseX + dx + (sub === 0 ? -3 : 3), y: 12 + dy, r: 13.5, active: true };
+            }
+            break;
+          }
+          case 7: {
+            viscosity = 0.44;
+            for (let i = 0; i < N; i++) {
+              const u = t * 1.7 + (i / N) * TWO_PI;
+              dots[i] = { x: Math.sin(u) * 124, y: Math.sin(2 * u) * 62, r: 11.5 + 3.5 * Math.cos(u), active: true };
+            }
+            break;
+          }
+          case 8: {
+            viscosity = 0.42;
+            const expand = 0.72 + 0.34 * Math.sin(t * 1.8);
+            for (let i = 0; i < N; i++) {
+              const a = i * GOLDEN_ANGLE + t * 0.75;
+              const rad = Math.sqrt(i + 0.6) * 34 * expand;
+              dots[i] = { x: Math.cos(a) * rad, y: Math.sin(a) * rad, r: 14.5 - i * 0.35, active: true };
+            }
+            break;
+          }
+          case 9: {
+            viscosity = 0.46;
+            for (let i = 0; i < N; i++) {
+              const ring = i < 6 ? 0 : 1;
+              const idx = i % 6;
+              const a = (idx / 6) * TWO_PI + t * (ring === 0 ? 1.1 : -0.8);
+              const wave = Math.sin(t * 2.5 - ring * 1.4);
+              const rad = (ring === 0 ? 48 : 104) + wave * 18;
+              dots[i] = { x: Math.cos(a) * rad, y: Math.sin(a) * rad, r: 12.5 + 3.0 * wave, active: true };
+            }
+            break;
+          }
+          case 10: {
+            viscosity = 0.48;
+            for (let i = 0; i < N; i++) {
+              const u = t * 1.45 + (i / N) * TWO_PI;
+              const x = (Math.sin(u) + 2 * Math.sin(2 * u)) * 42;
+              const y = (Math.cos(u) - 2 * Math.cos(2 * u)) * 42;
+              const z = -Math.sin(3 * u);
+              dots[i] = { x, y, r: 12.5 + 3.5 * z, active: true };
+            }
+            break;
+          }
+          case 11: {
+            viscosity = 0.94;
+            for (let i = 0; i < N; i++) {
+              const a = (i / N) * TWO_PI + t * 0.6;
+              const rBlob = 56 + 20 * Math.sin(3 * a + t * 2.4) + 14 * Math.cos(2 * a - t * 1.9);
+              dots[i] = { x: Math.cos(a) * rBlob, y: Math.sin(a) * rBlob, r: 18.5, active: true };
+            }
+            break;
+          }
+          case 12: {
+            viscosity = 0.28;
+            for (let i = 0; i < N; i++) {
+              const outer = i >= 6;
+              const idx = i % 6;
+              const a = (idx / 6) * TWO_PI + t * (outer ? -1.2 : 1.8);
+              const rad = outer ? 104 + 8 * Math.sin(t * 2.2) : 46 - 6 * Math.sin(t * 2.2);
+              dots[i] = { x: Math.cos(a) * rad, y: Math.sin(a) * rad, r: outer ? 13 : 11.5, active: true };
+            }
+            break;
+          }
+          case 13: {
+            viscosity = 0.26;
+            const ax = t * 1.1;
+            const ay = t * 1.45;
+            const cax = Math.cos(ax), sax = Math.sin(ax);
+            const cay = Math.cos(ay), say = Math.sin(ay);
+            const s = 68;
+            const verts = [
+              [-s, -s, -s], [s, -s, -s], [s, s, -s], [-s, s, -s],
+              [-s, -s, s], [s, -s, s], [s, s, s], [-s, s, s],
+              [0, -s * 0.45, 0], [0, s * 0.45, 0], [-s * 0.45, 0, 0], [s * 0.45, 0, 0]
+            ];
+            for (let i = 0; i < N; i++) {
+              const [vx, vy, vz] = verts[i];
+              const y1 = vy * cax - vz * sax;
+              const z1 = vy * sax + vz * cax;
+              const x2 = vx * cay + z1 * say;
+              const z2 = -vx * say + z1 * cay;
+              const persp = 320 / (320 + z2);
+              dots[i] = { x: x2 * persp, y: y1 * persp, r: (i >= 8 ? 9.5 : 12.5) * persp, active: true };
+            }
+            break;
+          }
+          case 14: {
+            viscosity = 0.52;
+            for (let i = 0; i < N; i++) {
+              const arm = i % 3;
+              const idx = Math.floor(i / 3);
+              const u = idx / 3;
+              const rad = 22 + u * 98 + 8 * Math.sin(t * 2.0 + u * 3);
+              const a = t * 1.5 + (arm * TWO_PI) / 3 + u * 1.75;
+              dots[i] = { x: Math.cos(a) * rad, y: Math.sin(a) * rad, r: 14.5 - u * 4.5, active: true };
+            }
+            break;
+          }
+          case 15: {
+            viscosity = 0.42;
+            for (let i = 0; i < N; i++) {
+              const lobe = i % 2 === 0 ? 1 : -1;
+              const idx = Math.floor(i / 2);
+              const u = t * 1.6 + (idx / 6) * TWO_PI;
+              dots[i] = { x: lobe * (48 + 54 * Math.sin(u)), y: Math.sin(2 * u) * 58, r: 11.5 + 3.0 * Math.cos(u), active: true };
+            }
+            break;
+          }
+          case 16: {
+            viscosity = 0.3;
+            for (let i = 0; i < N; i++) {
+              const col = i % 4;
+              const row = Math.floor(i / 4);
+              const gx = (col - 1.5) * 64;
+              const gy = (row - 1.0) * 64;
+              const dist = Math.hypot(gx, gy) * 0.025;
+              const wave = Math.sin(t * 2.8 - dist);
+              const scale = 1 + 0.14 * wave;
+              dots[i] = { x: gx * scale, y: gy * scale, r: 12.5 + 3.8 * wave, active: true };
+            }
+            break;
+          }
+          case 17: {
+            viscosity = 0.34;
+            for (let i = 0; i < N; i++) {
+              if (i < 3) {
+                const a = t * 2.4 + (i * TWO_PI) / 3;
+                dots[i] = { x: Math.cos(a) * 12, y: Math.sin(a) * 12, r: 17, active: true };
+              } else {
+                const idx = i - 3;
+                const plane = idx % 3;
+                const slot = Math.floor(idx / 3);
+                const planeAngle = (plane * Math.PI) / 3;
+                const u = t * 2.2 + (slot * TWO_PI) / 3 + plane * 0.7;
+                const p = rotate(Math.cos(u) * 116, Math.sin(u) * 42, planeAngle);
+                dots[i] = { x: p.x, y: p.y, r: 11.5, active: true };
+              }
+            }
+            break;
+          }
+          case 18: {
+            viscosity = 0.45;
+            const k = 3;
+            for (let i = 0; i < N; i++) {
+              const a = (i / N) * TWO_PI + t * 0.65;
+              const rad = 114 * Math.cos(k * a + t * 1.2);
+              dots[i] = { x: Math.cos(a) * rad, y: Math.sin(a) * rad, r: 12 + 3.5 * Math.abs(Math.cos(k * a)), active: true };
+            }
+            break;
+          }
+          case 19: {
+            viscosity = 0.48;
+            const flap = 0.72 + 0.34 * Math.sin(t * 3.0);
+            for (let i = 0; i < N; i++) {
+              const side = i < N / 2 ? -1 : 1;
+              const idx = i % (N / 2);
+              const u = (idx / (N / 2 - 1)) * Math.PI;
+              const rad = 52 + 64 * Math.sin(u) + 22 * Math.sin(2 * u);
+              dots[i] = { x: side * Math.sin(u) * rad * flap, y: -Math.cos(u) * rad * 0.85, r: 11.5 + 3.2 * Math.sin(u), active: true };
+            }
+            break;
+          }
+          case 20: {
+            viscosity = 0.36;
+            const morph = 0.5 + 0.5 * Math.sin(t * 1.9);
+            for (let i = 0; i < N; i++) {
+              const a = (i / N) * TWO_PI + t * 0.7;
+              const tri = 1 / Math.max(0.55, Math.cos(((a % (TWO_PI / 3)) + TWO_PI / 3) % (TWO_PI / 3) - Math.PI / 3));
+              const rad = 84 * (1 - morph) + 92 * tri * 0.68 * morph;
+              dots[i] = { x: Math.cos(a) * rad, y: Math.sin(a) * rad, r: 12.5, active: true };
+            }
+            break;
+          }
+          case 21: {
+            viscosity = 0.32;
+            for (let i = 0; i < N; i++) {
+              const u = (i / (N - 1)) * 2 - 1;
+              const freq = 2.0 + (i / N) * 0.9;
+              const ang = Math.sin(t * freq) * 0.68;
+              dots[i] = { x: Math.sin(ang) * 108, y: u * 116, r: 12 + 2.5 * Math.cos(ang), active: true };
+            }
+            break;
+          }
+          case 22: {
+            viscosity = 0.44;
+            const R = 76;
+            const rTube = 34;
+            for (let i = 0; i < N; i++) {
+              const u = (i / N) * TWO_PI + t * 0.85;
+              const v = t * 2.3 + (i * TWO_PI) / 4;
+              const rad = R + rTube * Math.cos(v);
+              const z = rTube * Math.sin(v);
+              dots[i] = { x: Math.cos(u) * rad, y: Math.sin(u) * rad, r: 12.5 + 3.8 * (z / rTube), active: true };
+            }
+            break;
+          }
+          case 23:
+          default: {
+            viscosity = 0.4;
+            for (let i = 0; i < N; i++) {
+              const u = t * 1.35 + (i / N) * TWO_PI;
+              dots[i] = { x: 62 * Math.cos(u) + 46 * Math.cos(3 * u), y: 62 * Math.sin(u) - 46 * Math.sin(3 * u), r: 12.2, active: true };
+            }
+            break;
+          }
+        }
+
+        if (state.angle !== 0) {
+          for (let i = 0; i < N; i++) {
+            const p = rotate(dots[i].x, dots[i].y, state.angle);
+            dots[i].x = p.x;
+            dots[i].y = p.y;
+          }
+        }
+
+        return { dots, viscosity };
+      }
+
+      // =========================================================================
+      // 5. THINKING VORTEX STATE & ARTICULATED CUSTOM STATE EVALUATOR
+      // =========================================================================
+      function evaluateThinkingState(state, tRaw) {
+        const t = tRaw * state.speed;
+        const dots = new Array(MAX_DOTS);
+        for (let i = 0; i < MAX_DOTS; i++) {
+          if (i < THINKING_DOT_COUNT) {
+            const ring = i < 6 ? 0 : 1;
+            const idx = ring === 0 ? i : i - 6;
+            const count = ring === 0 ? 6 : 10;
+            const baseR = ring === 0 ? 34 : 74;
+            const a = (idx / count) * TWO_PI + t * (ring === 0 ? 2.8 : -1.9);
+            const pulse = 1 + 0.14 * Math.sin(t * 4.2 + idx);
+            dots[i] = {
+              x: Math.cos(a) * baseR * pulse,
+              y: Math.sin(a) * baseR * pulse,
+              r: ring === 0 ? 9.5 : 7.5,
+              active: true
+            };
+          } else {
+            dots[i] = { x: 0, y: 0, r: 0, active: false };
+          }
+        }
+        return { dots, viscosity: 0.48 };
+      }
+
+      function evaluateCustomState(state, tRaw) {
+        const list = state.customDots;
+        const count = Math.min(MAX_DOTS, Math.max(1, list.length));
+        const result = new Array(MAX_DOTS);
+        const mod = state.motionMod || {};
+
+        const spinAngle = mod.spin ? tRaw * (mod.spinSpeed || 1.35) : 0;
+        const cosSpin = spinAngle !== 0 ? Math.cos(spinAngle) : 1;
+        const sinSpin = spinAngle !== 0 ? Math.sin(spinAngle) : 0;
+
+        let bounceOffsetY = 0;
+        let bounceScaleX = 1;
+        let bounceScaleY = 1;
+        if (mod.bounce) {
+          const u = ((tRaw * 1.45) % 1 + 1) % 1;
+          const h = 4 * u * (1 - u);
+          if (h < 0.16) {
+            const c = 1 - h / 0.16;
+            const sq = 1 + 0.16 * c * c;
+            bounceScaleX = sq;
+            bounceScaleY = 1 / sq;
+          }
+          bounceOffsetY = 26 - h * 58 + (1 - bounceScaleY) * 45;
+        }
+
+        const driveY = mod.drive ? Math.sin(tRaw * 9.0) * 1.6 + Math.cos(tRaw * 5.5) * 0.9 : 0;
+        const flyX = mod.fly ? Math.sin(tRaw * 1.4) * 10 + Math.cos(tRaw * 0.9) * 5 : 0;
+        const flyY = mod.fly ? Math.sin(tRaw * 2.2) * 7 : 0;
+
+        const hasArticulated = Boolean(mod.articulated);
+        const floatY = (hasArticulated ? Math.sin(tRaw * 1.2) * 0.6 : Math.sin(tRaw * 1.35) * 2.2) + bounceOffsetY + driveY + flyY;
+        const floatX = (hasArticulated ? 0 : Math.cos(tRaw * 0.95) * 1.5) + flyX;
+        const breatheScale = 1 + (mod.explode ? 0.15 * Math.sin(tRaw * 2.6) : hasArticulated ? 0 : 0.014 * Math.sin(tRaw * 1.7));
+
+        for (let i = 0; i < count; i++) {
+          const d = list[i];
+          const anim = d.anim;
+          let baseX = d.x;
+          let baseY = d.y;
+          let baseR = d.r;
+
+          if (anim) {
+            switch (anim.type) {
+              case "orbit": {
+                const a = tRaw * anim.omega + (anim.phase || 0);
+                const dx0 = d.x - anim.cx;
+                const dy0 = d.y - anim.cy;
+                const ca = Math.cos(a);
+                const sa = Math.sin(a);
+                baseX = anim.cx + dx0 * ca - dy0 * sa;
+                baseY = anim.cy + dx0 * sa + dy0 * ca;
+                if (anim.keepUpright) {
+                  const gx = anim.gx - anim.cx;
+                  const gy = anim.gy - anim.cy;
+                  const attachX = anim.cx + gx * ca - gy * sa;
+                  const attachY = anim.cy + gx * sa + gy * ca;
+                  baseX = attachX + (d.x - anim.gx);
+                  baseY = attachY + (d.y - anim.gy);
+                }
+                break;
+              }
+              case "crankPiston": {
+                const theta = tRaw * anim.omega + (anim.phase || 0);
+                const R = anim.rodR;
+                const L = anim.rodL;
+                const sinT = Math.sin(theta);
+                const cosT = Math.cos(theta);
+                const pinX = anim.cx + R * sinT;
+                const pinY = anim.cy - R * cosT;
+                const wristY = pinY - Math.sqrt(Math.max(1, L * L - R * R * sinT * sinT));
+
+                if (anim.part === "piston") {
+                  baseX = d.x;
+                  baseY = wristY + (anim.offsetY || 0);
+                } else if (anim.part === "rod") {
+                  const u = anim.rodT;
+                  baseX = pinX * (1 - u) + anim.cx * u;
+                  baseY = pinY * (1 - u) + wristY * u;
+                } else if (anim.part === "crank") {
+                  const dx0 = d.x - anim.cx;
+                  const dy0 = d.y - anim.cy;
+                  baseX = anim.cx + dx0 * cosT + dy0 * sinT;
+                  baseY = anim.cy - dx0 * sinT + dy0 * cosT;
+                } else if (anim.part === "valve") {
+                  const lift = Math.max(0, Math.sin(theta * 0.5 + (anim.valveOffset || 0)));
+                  baseX = d.x;
+                  baseY = d.y + Math.pow(lift, 3) * 7.5;
+                } else if (anim.part === "spark") {
+                  const flash = Math.pow(Math.max(0, cosT), 14);
+                  baseX = d.x;
+                  baseY = d.y;
+                  baseR = d.r * (0.45 + 1.85 * flash);
+                }
+                break;
+              }
+              case "bounceBall": {
+                const u = ((tRaw * anim.freq + (anim.phase || 0)) % 1 + 1) % 1;
+                const h = 4 * u * (1 - u);
+                let scaleX = 1;
+                let scaleY = 1;
+                if (h < 0.16) {
+                  const contact = 1 - h / 0.16;
+                  const sq = 1 + 0.34 * contact * contact;
+                  scaleX = sq;
+                  scaleY = 1 / sq;
+                }
+                const ballCenterY = anim.groundY - anim.radius * scaleY - h * anim.bounceH;
+                const relX = d.x - anim.cx;
+                const relY = d.y - anim.cy0;
+                baseX = anim.cx + relX * scaleX;
+                baseY = ballCenterY + relY * scaleY;
+                break;
+              }
+              case "bounceGround": {
+                const u = ((tRaw * anim.freq + (anim.phase || 0)) % 1 + 1) % 1;
+                const h = 4 * u * (1 - u);
+                const impact = h < 0.14 ? Math.pow(1 - h / 0.14, 2) : 0;
+                const distFactor = Math.exp(-Math.pow((d.x - anim.cx) / 48, 2));
+                baseX = d.x + (d.x - anim.cx) * 0.08 * impact;
+                baseY = d.y + impact * distFactor * 5.5;
+                baseR = d.r * (1 + 0.3 * impact * distFactor);
+                break;
+              }
+              case "flow": {
+                const u = ((tRaw * anim.flowSpeed + anim.flowPhase) % 1 + 1) % 1;
+                const env = Math.sin(Math.PI * u);
+                baseX = anim.x0 + u * anim.dx + Math.sin(u * TWO_PI * (anim.wobbleFreq || 1) + d.phase) * (anim.wobbleAmpX || 0);
+                baseY = anim.y0 + u * anim.dy + Math.cos(u * TWO_PI * (anim.wobbleFreq || 1) + d.phase) * (anim.wobbleAmpY || 0);
+                baseR = d.r * Math.pow(Math.max(0, env), 0.65) * (1 + (anim.grow || 0) * u);
+                break;
+              }
+              case "flap": {
+                const swing = Math.sin(tRaw * anim.freq + (anim.phase || 0)) * anim.swingAmp;
+                const dx0 = d.x - anim.hx;
+                const dy0 = d.y - anim.hy;
+                const cs = Math.cos(swing);
+                const sn = Math.sin(swing);
+                baseX = anim.hx + dx0 * cs - dy0 * sn;
+                baseY = anim.hy + dx0 * sn + dy0 * cs;
+                break;
+              }
+              case "cradleBall": {
+                const cycle = ((tRaw * anim.freq) % TWO_PI + TWO_PI) % TWO_PI;
+                let angle = 0;
+                if (anim.side === "left" && cycle < Math.PI) {
+                  angle = Math.sin(cycle) * anim.swingAmp;
+                } else if (anim.side === "right" && cycle >= Math.PI) {
+                  angle = -Math.sin(cycle - Math.PI) * anim.swingAmp;
+                }
+                const dx0 = d.x - anim.hx;
+                const dy0 = d.y - anim.hy;
+                const cs = Math.cos(angle);
+                const sn = Math.sin(angle);
+                baseX = anim.hx + dx0 * cs - dy0 * sn;
+                baseY = anim.hy + dx0 * sn + dy0 * cs;
+                break;
+              }
+              case "wave": {
+                const wPhase = d.x * anim.waveK - tRaw * anim.freq + (anim.phase || 0);
+                baseX = d.x + Math.cos(wPhase) * (anim.ampX || 0);
+                baseY = d.y + Math.sin(wPhase) * (anim.ampY || 0);
+                break;
+              }
+              case "reciprocate": {
+                const s = Math.sin(tRaw * anim.freq + (anim.phase || 0));
+                baseX = d.x + s * (anim.ampX || 0);
+                baseY = d.y + s * (anim.ampY || 0);
+                break;
+              }
+              case "pulse": {
+                const u = ((tRaw * 1.15) % 1 + 1) % 1;
+                const lub = Math.exp(-Math.pow((u - 0.18) / 0.06, 2));
+                const dub = 0.72 * Math.exp(-Math.pow((u - 0.34) / 0.055, 2));
+                const beat = 1 + (anim.pulseAmp || 0.16) * (lub + dub);
+                baseX = anim.cx + (d.x - anim.cx) * beat;
+                baseY = anim.cy + (d.y - anim.cy) * beat;
+                baseR = d.r * (1 + 0.18 * (lub + dub));
+                break;
+              }
+            }
+          }
+
+          const dx = d.ampX * Math.sin(tRaw * d.freq + d.phase);
+          const dy = d.ampY * Math.cos(tRaw * d.freq * 0.94 + d.phase);
+          const dr = baseR > 0.2 ? 0.26 * Math.sin(tRaw * (d.freq * 0.85) + d.phase) : 0;
+
+          let rx = baseX * breatheScale * bounceScaleX + dx;
+          let ry = baseY * breatheScale * bounceScaleY + dy;
+
+          if (spinAngle !== 0) {
+            const tx = rx * cosSpin - ry * sinSpin;
+            const ty = rx * sinSpin + ry * cosSpin;
+            rx = tx;
+            ry = ty;
+          }
+
+          const px = rx + floatX;
+          const py = ry + floatY;
+
+          result[i] = {
+            x: Math.max(-220, Math.min(220, px)),
+            y: Math.max(-220, Math.min(220, py)),
+            r: baseR <= 0.15 ? 0 : Math.max(2.6, Math.min(22, baseR + dr)),
+            active: baseR > 0.15
+          };
+        }
+
+        for (let i = count; i < MAX_DOTS; i++) {
+          const parent = result[i % count];
+          result[i] = { x: parent.x, y: parent.y, r: 0, active: false };
+        }
+
+        return { dots: result, viscosity: state.viscosity };
+      }
+
+      function evaluateStateAt(state, tRaw) {
+        if (state.mode === "thinking") return evaluateThinkingState(state, tRaw);
+        if (state.mode === "custom") return evaluateCustomState(state, tRaw);
+        return evaluateAutoBehavior(state, tRaw);
+      }
+
+      function evaluateStateWithVelocity(state, tRaw) {
+        const eps = 0.004;
+        const curr = evaluateStateAt(state, tRaw);
+        const next = evaluateStateAt(state, tRaw + eps);
+        const invEps = 1 / eps;
+
+        for (let i = 0; i < MAX_DOTS; i++) {
+          let vx = (next.dots[i].x - curr.dots[i].x) * invEps;
+          let vy = (next.dots[i].y - curr.dots[i].y) * invEps;
+          if (Math.abs(vx) > 1400 || Math.abs(vy) > 1400) {
+            vx = 0;
+            vy = 0;
+          }
+          curr.dots[i].vx = vx;
+          curr.dots[i].vy = vy;
+          curr.dots[i].vr = (next.dots[i].r - curr.dots[i].r) * invEps;
+        }
+        return curr;
+      }
+
+      // =========================================================================
+      // 6. VECTOR GEOMETRY TOOLKIT, DE-CLUMPING & NORMALIZATION
+      // =========================================================================
+      const Vec = {
+        line(out, x1, y1, x2, y2, count, opts = {}) {
+          const n = Math.max(2, count);
+          for (let i = 0; i < n; i++) {
+            const t = i / (n - 1);
+            out.push({
+              x: x1 + (x2 - x1) * t,
+              y: y1 + (y2 - y1) * t,
+              r: opts.r ?? 4.5,
+              ampX: opts.ampX ?? 0.85,
+              ampY: opts.ampY ?? 0.85,
+              freq: opts.freq ?? 2.0,
+              phase: (opts.phase ?? 0) + i * (opts.phaseStep ?? 0.28),
+              anim: opts.anim ? { ...opts.anim } : null
+            });
+          }
+        },
+
+        quad(out, x0, y0, cx, cy, x1, y1, count, opts = {}) {
+          const n = Math.max(2, count);
+          for (let i = 0; i < n; i++) {
+            const t = i / (n - 1);
+            const mt = 1 - t;
+            const rBase = opts.r ?? 4.5;
+            const r = opts.rEnd !== undefined ? rBase + (opts.rEnd - rBase) * t : rBase;
+            out.push({
+              x: mt * mt * x0 + 2 * mt * t * cx + t * t * x1,
+              y: mt * mt * y0 + 2 * mt * t * cy + t * t * y1,
+              r,
+              ampX: opts.ampX ?? 0.9,
+              ampY: opts.ampY ?? 0.9,
+              freq: opts.freq ?? 2.0,
+              phase: (opts.phase ?? 0) + i * (opts.phaseStep ?? 0.28),
+              anim: opts.anim ? { ...opts.anim } : null
+            });
+          }
+        },
+
+        cubic(out, x0, y0, c1x, c1y, c2x, c2y, x1, y1, count, opts = {}) {
+          const n = Math.max(2, count);
+          for (let i = 0; i < n; i++) {
+            const t = i / (n - 1);
+            const mt = 1 - t;
+            const mt2 = mt * mt;
+            const t2 = t * t;
+            const rBase = opts.r ?? 4.5;
+            const r = opts.rEnd !== undefined ? rBase + (opts.rEnd - rBase) * t : rBase;
+            out.push({
+              x: mt2 * mt * x0 + 3 * mt2 * t * c1x + 3 * mt * t2 * c2x + t2 * t * x1,
+              y: mt2 * mt * y0 + 3 * mt2 * t * c1y + 3 * mt * t2 * c2y + t2 * t * y1,
+              r,
+              ampX: opts.ampX ?? 0.9,
+              ampY: opts.ampY ?? 0.9,
+              freq: opts.freq ?? 2.0,
+              phase: (opts.phase ?? 0) + i * (opts.phaseStep ?? 0.28),
+              anim: opts.anim ? { ...opts.anim } : null
+            });
+          }
+        },
+
+        arc(out, cx, cy, rx, ry, a0, a1, count, opts = {}) {
+          const isFull = Math.abs(Math.abs(a1 - a0) - TWO_PI) < 0.02;
+          const n = Math.max(3, count);
+          for (let i = 0; i < n; i++) {
+            const t = isFull ? i / n : i / (n - 1);
+            const a = a0 + (a1 - a0) * t;
+            out.push({
+              x: cx + Math.cos(a) * rx,
+              y: cy + Math.sin(a) * ry,
+              r: opts.r ?? 4.5,
+              ampX: opts.ampX ?? 0.9,
+              ampY: opts.ampY ?? 0.9,
+              freq: opts.freq ?? 2.0,
+              phase: (opts.phase ?? 0) + i * (opts.phaseStep ?? 0.26),
+              anim: opts.anim ? { ...opts.anim } : null
+            });
+          }
+        },
+
+        poly(out, pts, closed, spacing, opts = {}) {
+          const segs = closed ? pts.length : pts.length - 1;
+          for (let s = 0; s < segs; s++) {
+            const [x1, y1] = pts[s];
+            const [x2, y2] = pts[(s + 1) % pts.length];
+            const dist = Math.hypot(x2 - x1, y2 - y1);
+            const steps = Math.max(1, Math.round(dist / spacing));
+            for (let k = 0; k < steps; k++) {
+              const t = k / steps;
+              out.push({
+                x: x1 + (x2 - x1) * t,
+                y: y1 + (y2 - y1) * t,
+                r: opts.r ?? 4.5,
+                ampX: opts.ampX ?? 0.85,
+                ampY: opts.ampY ?? 0.85,
+                freq: opts.freq ?? 2.0,
+                phase: (opts.phase ?? 0) + (s * 4 + k) * 0.25,
+                anim: opts.anim ? { ...opts.anim } : null
+              });
+            }
+          }
+          if (!closed && pts.length > 0) {
+            const [lx, ly] = pts[pts.length - 1];
+            out.push({
+              x: lx,
+              y: ly,
+              r: opts.r ?? 4.5,
+              ampX: opts.ampX ?? 0.85,
+              ampY: opts.ampY ?? 0.85,
+              freq: opts.freq ?? 2.0,
+              phase: (opts.phase ?? 0) + pts.length * 0.4,
+              anim: opts.anim ? { ...opts.anim } : null
+            });
+          }
+        },
+
+        phyllotaxis(out, cx, cy, rx, ry, count, opts = {}) {
+          for (let i = 0; i < count; i++) {
+            const u = Math.sqrt((i + 0.5) / count);
+            const a = i * GOLDEN_ANGLE;
+            out.push({
+              x: cx + Math.cos(a) * rx * u,
+              y: cy + Math.sin(a) * ry * u,
+              r: opts.r ?? 4.4,
+              ampX: opts.ampX ?? 1.0,
+              ampY: opts.ampY ?? 1.0,
+              freq: opts.freq ?? 2.1,
+              phase: i * 0.3,
+              anim: opts.anim ? { ...opts.anim } : null
+            });
+          }
+        },
+
+        mirrorX(points, skipCenter = true) {
+          const out = [];
+          for (const p of points) {
+            out.push({ ...p, anim: p.anim ? { ...p.anim } : null });
+            if (!(skipCenter && Math.abs(p.x) < 2.2)) {
+              const mirroredAnim = p.anim ? { ...p.anim } : null;
+              if (mirroredAnim && Number.isFinite(mirroredAnim.cx)) mirroredAnim.cx = -mirroredAnim.cx;
+              if (mirroredAnim && Number.isFinite(mirroredAnim.hx)) mirroredAnim.hx = -mirroredAnim.hx;
+              if (mirroredAnim && Number.isFinite(mirroredAnim.x0)) mirroredAnim.x0 = -mirroredAnim.x0;
+              if (mirroredAnim && Number.isFinite(mirroredAnim.dx)) mirroredAnim.dx = -mirroredAnim.dx;
+              out.push({ ...p, x: -p.x, phase: p.phase + 0.45, anim: mirroredAnim });
+            }
+          }
+          return out;
+        }
+      };
+
+      function scaleAnimDescriptor(anim, cx, cy, scale) {
+        if (!anim || typeof anim !== "object") return null;
+        const copy = { ...anim };
+        if (Number.isFinite(copy.cx)) copy.cx = (copy.cx - cx) * scale;
+        if (Number.isFinite(copy.cy)) copy.cy = (copy.cy - cy) * scale;
+        if (Number.isFinite(copy.cy0)) copy.cy0 = (copy.cy0 - cy) * scale;
+        if (Number.isFinite(copy.gx)) copy.gx = (copy.gx - cx) * scale;
+        if (Number.isFinite(copy.gy)) copy.gy = (copy.gy - cy) * scale;
+        if (Number.isFinite(copy.hx)) copy.hx = (copy.hx - cx) * scale;
+        if (Number.isFinite(copy.hy)) copy.hy = (copy.hy - cy) * scale;
+        if (Number.isFinite(copy.x0)) copy.x0 = (copy.x0 - cx) * scale;
+        if (Number.isFinite(copy.y0)) copy.y0 = (copy.y0 - cy) * scale;
+        if (Number.isFinite(copy.groundY)) copy.groundY = (copy.groundY - cy) * scale;
+        if (Number.isFinite(copy.dx)) copy.dx *= scale;
+        if (Number.isFinite(copy.dy)) copy.dy *= scale;
+        if (Number.isFinite(copy.rodR)) copy.rodR *= scale;
+        if (Number.isFinite(copy.rodL)) copy.rodL *= scale;
+        if (Number.isFinite(copy.offsetY)) copy.offsetY *= scale;
+        if (Number.isFinite(copy.radius)) copy.radius *= scale;
+        if (Number.isFinite(copy.bounceH)) copy.bounceH *= scale;
+        if (Number.isFinite(copy.ampX)) copy.ampX *= scale;
+        if (Number.isFinite(copy.ampY)) copy.ampY *= scale;
+        if (Number.isFinite(copy.wobbleAmpX)) copy.wobbleAmpX *= scale;
+        if (Number.isFinite(copy.wobbleAmpY)) copy.wobbleAmpY *= scale;
+        if (Number.isFinite(copy.waveK)) copy.waveK /= Math.max(0.01, scale);
+        return copy;
+      }
+
+      // Removes accidental duplicate/overlapping static dots so every silhouette reads cleanly
+      function dedupeStaticDots(dots, minSpacing = 4.6) {
+        const minSq = minSpacing * minSpacing;
+        const kept = [];
+        for (const d of dots) {
+          if (d.anim) {
+            kept.push(d);
+            continue;
+          }
+          let tooClose = false;
+          for (let i = 0; i < kept.length; i++) {
+            const k = kept[i];
+            if (k.anim) continue;
+            const dx = d.x - k.x;
+            const dy = d.y - k.y;
+            if (dx * dx + dy * dy < minSq) {
+              if (d.r > k.r + 0.5) k.r = d.r;
+              tooClose = true;
+              break;
+            }
+          }
+          if (!tooClose) kept.push(d);
+        }
+        return kept;
+      }
+
+      function normalizeDotSpec(rawSpec) {
+        if (!rawSpec || !Array.isArray(rawSpec.dots) || rawSpec.dots.length === 0) {
+          throw new Error("Invalid dot specification");
+        }
+
+        const rawList = rawSpec.dots.map((d, idx) => ({
+          x: Number.isFinite(d.x) ? d.x : 0,
+          y: Number.isFinite(d.y) ? d.y : 0,
+          r: Number.isFinite(d.r) ? Math.max(3.0, Math.min(18, d.r)) : 4.4,
+          ampX: Number.isFinite(d.ampX) ? Math.max(0, Math.min(14, d.ampX)) : 0.85,
+          ampY: Number.isFinite(d.ampY) ? Math.max(0, Math.min(14, d.ampY)) : 0.85,
+          freq: Number.isFinite(d.freq) ? Math.max(0.4, Math.min(6.0, d.freq)) : 2.0,
+          phase: Number.isFinite(d.phase) ? d.phase : idx * 0.35,
+          anim: d.anim || null
+        }));
+
+        let minX = Infinity,
+          maxX = -Infinity,
+          minY = Infinity,
+          maxY = -Infinity;
+        for (const d of rawList) {
+          if (d.x < minX) minX = d.x;
+          if (d.x > maxX) maxX = d.x;
+          if (d.y < minY) minY = d.y;
+          if (d.y > maxY) maxY = d.y;
+        }
+        const spanX = Math.max(1, maxX - minX);
+        const spanY = Math.max(1, maxY - minY);
+        const maxSpan = Math.max(spanX, spanY);
+        const cx = (minX + maxX) * 0.5;
+        const cy = (minY + maxY) * 0.5;
+
+        const sizeBias = rawSpec.motionMod?.sizeScale || 1.0;
+        const skipAutoScale = Boolean(rawSpec.skipAutoScale);
+        const targetBox = 312 * sizeBias;
+        const scale = skipAutoScale ? sizeBias : maxSpan > 350 || maxSpan < 165 || sizeBias !== 1.0 ? targetBox / maxSpan : 1.0;
+        const effCx = skipAutoScale ? 0 : cx;
+        const effCy = skipAutoScale ? 0 : cy;
+
+        const scaledList = rawList.map((d) => ({
+          x: Math.max(-198, Math.min(198, (d.x - effCx) * scale)),
+          y: Math.max(-198, Math.min(198, (d.y - effCy) * scale)),
+          r: d.r,
+          ampX: d.ampX,
+          ampY: d.ampY,
+          freq: d.freq,
+          phase: d.phase,
+          anim: scaleAnimDescriptor(d.anim, effCx, effCy, scale)
+        }));
+
+        const spacedList = skipAutoScale ? scaledList : dedupeStaticDots(scaledList, 4.4);
+        const finalDots = spacedList.slice(0, MAX_DOTS);
+
+        // Adaptive crisp dot radius based on total point density
+        const densityScale = finalDots.length >= 145 ? 0.76 : finalDots.length >= 95 ? 0.82 : finalDots.length >= 60 ? 0.88 : 0.95;
+
+        for (const d of finalDots) {
+          d.r = Math.max(3.0, Math.min(16, d.r * densityScale));
+        }
+
+        return {
+          viscosity: Number.isFinite(rawSpec.viscosity)
+            ? Math.max(0.05, Math.min(0.75, rawSpec.viscosity))
+            : 0.08,
+          dots: finalDots,
+          motionMod: rawSpec.motionMod || null
+        };
+      }
+
+      // =========================================================================
+      // 7. HYBRID AI ENGINE A: VISION SILHOUETTE -> ZHANG-SUEN CENTERLINE TRACER
+      //    (Uses gemini-3.1-flash-lite-image to render ANY concept on earth, then
+      //     extracts clean 1-pixel morphological skeletons & ordered contour points)
+      // =========================================================================
+      function zhangSuenThinning(binary, w, h, maxIter = 14) {
+        const img = new Uint8Array(binary);
+        const toClear = [];
+
+        for (let iter = 0; iter < maxIter; iter++) {
+          let changed = false;
+
+          // Sub-iteration 1
+          toClear.length = 0;
+          for (let y = 1; y < h - 1; y++) {
+            const row = y * w;
+            for (let x = 1; x < w - 1; x++) {
+              const idx = row + x;
+              if (img[idx] === 0) continue;
+
+              const p2 = img[idx - w];
+              const p3 = img[idx - w + 1];
+              const p4 = img[idx + 1];
+              const p5 = img[idx + w + 1];
+              const p6 = img[idx + w];
+              const p7 = img[idx + w - 1];
+              const p8 = img[idx - 1];
+              const p9 = img[idx - w - 1];
+
+              const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+              if (B < 2 || B > 6) continue;
+
+              const A =
+                (p2 === 0 && p3 === 1 ? 1 : 0) +
+                (p3 === 0 && p4 === 1 ? 1 : 0) +
+                (p4 === 0 && p5 === 1 ? 1 : 0) +
+                (p5 === 0 && p6 === 1 ? 1 : 0) +
+                (p6 === 0 && p7 === 1 ? 1 : 0) +
+                (p7 === 0 && p8 === 1 ? 1 : 0) +
+                (p8 === 0 && p9 === 1 ? 1 : 0) +
+                (p9 === 0 && p2 === 1 ? 1 : 0);
+
+              if (A === 1 && p2 * p4 * p6 === 0 && p4 * p6 * p8 === 0) {
+                toClear.push(idx);
+              }
+            }
+          }
+          if (toClear.length > 0) {
+            changed = true;
+            for (let i = 0; i < toClear.length; i++) img[toClear[i]] = 0;
+          }
+
+          // Sub-iteration 2
+          toClear.length = 0;
+          for (let y = 1; y < h - 1; y++) {
+            const row = y * w;
+            for (let x = 1; x < w - 1; x++) {
+              const idx = row + x;
+              if (img[idx] === 0) continue;
+
+              const p2 = img[idx - w];
+              const p3 = img[idx - w + 1];
+              const p4 = img[idx + 1];
+              const p5 = img[idx + w + 1];
+              const p6 = img[idx + w];
+              const p7 = img[idx + w - 1];
+              const p8 = img[idx - 1];
+              const p9 = img[idx - w - 1];
+
+              const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+              if (B < 2 || B > 6) continue;
+
+              const A =
+                (p2 === 0 && p3 === 1 ? 1 : 0) +
+                (p3 === 0 && p4 === 1 ? 1 : 0) +
+                (p4 === 0 && p5 === 1 ? 1 : 0) +
+                (p5 === 0 && p6 === 1 ? 1 : 0) +
+                (p6 === 0 && p7 === 1 ? 1 : 0) +
+                (p7 === 0 && p8 === 1 ? 1 : 0) +
+                (p8 === 0 && p9 === 1 ? 1 : 0) +
+                (p9 === 0 && p2 === 1 ? 1 : 0);
+
+              if (A === 1 && p2 * p4 * p8 === 0 && p2 * p6 * p8 === 0) {
+                toClear.push(idx);
+              }
+            }
+          }
+          if (toClear.length > 0) {
+            changed = true;
+            for (let i = 0; i < toClear.length; i++) img[toClear[i]] = 0;
+          }
+
+          if (!changed) break;
+        }
+
+        return img;
+      }
+
+      // Traces 8-connected centerline skeletons into smooth, spatially ordered polylines
+      function traceSkeletonChains(skel, w, h) {
+        const visited = new Uint8Array(w * h);
+        const chains = [];
+        const dirs = [
+          [1, 0], [0, 1], [-1, 0], [0, -1],
+          [1, 1], [-1, 1], [-1, -1], [1, -1]
+        ];
+
+        // Prefer starting at endpoints (1 neighbor) first so open strokes trace end-to-end
+        const starts = [];
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            if (!skel[idx]) continue;
+            let nCount = 0;
+            for (let d = 0; d < 8; d++) {
+              const nx = x + dirs[d][0];
+              const ny = y + dirs[d][1];
+              if (skel[ny * w + nx]) nCount++;
+            }
+            if (nCount <= 1) starts.push({ x, y, priority: 0 });
+            else starts.push({ x, y, priority: 1 });
+          }
+        }
+        starts.sort((a, b) => a.priority - b.priority);
+
+        for (const st of starts) {
+          const sIdx = st.y * w + st.x;
+          if (!skel[sIdx] || visited[sIdx]) continue;
+
+          const chain = [];
+          let cx = st.x;
+          let cy = st.y;
+          let prevDx = 0;
+          let prevDy = 0;
+
+          while (true) {
+            const cIdx = cy * w + cx;
+            visited[cIdx] = 1;
+            chain.push({ x: cx, y: cy });
+
+            let bestNx = -1;
+            let bestNy = -1;
+            let bestScore = -999;
+
+            for (let d = 0; d < 8; d++) {
+              const dx = dirs[d][0];
+              const dy = dirs[d][1];
+              const nx = cx + dx;
+              const ny = cy + dy;
+              if (nx < 1 || nx >= w - 1 || ny < 1 || ny >= h - 1) continue;
+              const nIdx = ny * w + nx;
+              if (!skel[nIdx] || visited[nIdx]) continue;
+
+              // Prefer continuing in the same direction (smoothness) + orthogonal steps
+              const dirDot = prevDx * dx + prevDy * dy;
+              const orthoBonus = dx === 0 || dy === 0 ? 0.35 : 0;
+              const score = dirDot + orthoBonus;
+              if (score > bestScore) {
+                bestScore = score;
+                bestNx = nx;
+                bestNy = ny;
+              }
+            }
+
+            if (bestNx === -1) break;
+            prevDx = bestNx - cx;
+            prevDy = bestNy - cy;
+            cx = bestNx;
+            cy = bestNy;
+          }
+
+          if (chain.length >= 2) {
+            chains.push(chain);
+          }
+        }
+
+        return chains;
+      }
+
+      // Resamples a pixel chain using curvature-weighted arc length so corners stay razor-sharp
+      function resampleChainCurvatureAdaptive(chain, numSamples) {
+        if (chain.length === 0) return [];
+        if (numSamples <= 1 || chain.length === 1) return [{ x: chain[0].x, y: chain[0].y }];
+
+        // Light 3-point smoothing to remove pixel staircase jitter before curvature estimation
+        const smooth = chain.map((pt, i) => {
+          if (i === 0 || i === chain.length - 1) return pt;
+          return {
+            x: 0.25 * chain[i - 1].x + 0.5 * pt.x + 0.25 * chain[i + 1].x,
+            y: 0.25 * chain[i - 1].y + 0.5 * pt.y + 0.25 * chain[i + 1].y
+          };
+        });
+
+        const cumWeight = new Float64Array(smooth.length);
+        cumWeight[0] = 0;
+
+        for (let i = 1; i < smooth.length; i++) {
+          const dx = smooth[i].x - smooth[i - 1].x;
+          const dy = smooth[i].y - smooth[i - 1].y;
+          const segLen = Math.hypot(dx, dy);
+
+          let turnBonus = 0;
+          if (i < smooth.length - 1) {
+            const dx2 = smooth[i + 1].x - smooth[i].x;
+            const dy2 = smooth[i + 1].y - smooth[i].y;
+            const len2 = Math.hypot(dx2, dy2);
+            if (segLen > 0.01 && len2 > 0.01) {
+              const dot = Math.max(-1, Math.min(1, (dx * dx2 + dy * dy2) / (segLen * len2)));
+              const angle = Math.acos(dot);
+              turnBonus = angle * 1.15;
+            }
+          }
+          cumWeight[i] = cumWeight[i - 1] + segLen + turnBonus;
+        }
+
+        const totalW = cumWeight[smooth.length - 1];
+        if (totalW <= 0.001) return [{ x: smooth[0].x, y: smooth[0].y }];
+
+        const sampled = [];
+        let cursor = 0;
+        for (let s = 0; s < numSamples; s++) {
+          const targetW = (s / (numSamples - 1)) * totalW;
+          while (cursor < smooth.length - 2 && cumWeight[cursor + 1] < targetW) {
+            cursor++;
+          }
+          const span = Math.max(1e-6, cumWeight[cursor + 1] - cumWeight[cursor]);
+          const alpha = Math.max(0, Math.min(1, (targetW - cumWeight[cursor]) / span));
+          sampled.push({
+            x: smooth[cursor].x + (smooth[cursor + 1].x - smooth[cursor].x) * alpha,
+            y: smooth[cursor].y + (smooth[cursor + 1].y - smooth[cursor].y) * alpha
+          });
+        }
+        return sampled;
+      }
+
+      function extractDotsFromSilhouetteImage(dataUrl, motionHints = null) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const W = 160;
+              const H = 160;
+              const canvas = document.createElement("canvas");
+              canvas.width = W;
+              canvas.height = H;
+              const ctx = canvas.getContext("2d", { willReadFrequently: true });
+              ctx.fillStyle = "#000000";
+              ctx.fillRect(0, 0, W, H);
+              ctx.drawImage(img, 0, 0, W, H);
+
+              const imgData = ctx.getImageData(0, 0, W, H).data;
+              const lum = new Float32Array(W * H);
+
+              for (let i = 0; i < W * H; i++) {
+                const o = i * 4;
+                lum[i] = 0.299 * imgData[o] + 0.587 * imgData[o + 1] + 0.114 * imgData[o + 2];
+              }
+
+              // Sample outer border pixels to determine exact background luminance (black, white, or gray)
+              const borderSamples = [];
+              for (let x = 2; x < W - 2; x += 2) {
+                borderSamples.push(lum[2 * W + x], lum[(H - 3) * W + x]);
+              }
+              for (let y = 2; y < H - 2; y += 2) {
+                borderSamples.push(lum[y * W + 2], lum[y * W + (W - 3)]);
+              }
+              borderSamples.sort((a, b) => a - b);
+              const bgLum = borderSamples[Math.floor(borderSamples.length * 0.5)] || 0;
+
+              // Compute contrast distance from background so any polarity or tint is detected cleanly
+              const diff = new Float32Array(W * H);
+              let maxDiff = 0;
+              for (let y = 6; y < H - 6; y++) {
+                const row = y * W;
+                for (let x = 6; x < W - 6; x++) {
+                  const d = Math.abs(lum[row + x] - bgLum);
+                  diff[row + x] = d;
+                  if (d > maxDiff) maxDiff = d;
+                }
+              }
+
+              if (maxDiff < 28) {
+                throw new Error("Blank or low-contrast generated image");
+              }
+
+              const thresh = Math.max(28, maxDiff * 0.34);
+              const binary = new Uint8Array(W * H);
+              let fgCount = 0;
+
+              for (let y = 6; y < H - 6; y++) {
+                const row = y * W;
+                for (let x = 6; x < W - 6; x++) {
+                  if (diff[row + x] >= thresh) {
+                    binary[row + x] = 1;
+                    fgCount++;
+                  }
+                }
+              }
+
+              const interiorArea = (W - 12) * (H - 12);
+              if (fgCount < 14) {
+                throw new Error("Silhouette foreground too small");
+              }
+
+              // Extract morphological boundary when image is a filled solid silhouette
+              const boundary = new Uint8Array(W * H);
+              let interiorCount = 0;
+              for (let y = 6; y < H - 6; y++) {
+                const row = y * W;
+                for (let x = 6; x < W - 6; x++) {
+                  const idx = row + x;
+                  if (!binary[idx]) continue;
+                  const n4 = binary[idx - 1] + binary[idx + 1] + binary[idx - W] + binary[idx + W];
+                  if (n4 < 4) boundary[idx] = 1;
+                  else interiorCount++;
+                }
+              }
+
+              const isSolidFill = interiorCount > fgCount * 0.52 || fgCount > interiorArea * 0.42;
+              let skeleton = isSolidFill ? boundary : zhangSuenThinning(binary, W, H, 15);
+              let chains = traceSkeletonChains(skeleton, W, H);
+
+              if (chains.length === 0) {
+                chains = traceSkeletonChains(binary, W, H);
+              }
+              if (chains.length === 0) {
+                throw new Error("No skeleton chains traced");
+              }
+
+              let totalChainLen = 0;
+              for (const ch of chains) totalChainLen += ch.length;
+              if (totalChainLen < 12) {
+                throw new Error("Traced silhouette too short");
+              }
+
+              const targetPoints = 196;
+              const rawPts = [];
+              for (const ch of chains) {
+                const share = Math.max(ch.length <= 3 ? 1 : 2, Math.round((ch.length / totalChainLen) * targetPoints));
+                const sampled = resampleChainCurvatureAdaptive(ch, share);
+                for (const pt of sampled) rawPts.push(pt);
+              }
+
+              // Center and map to [-154, 154]
+              let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+              for (const p of rawPts) {
+                if (p.x < minX) minX = p.x;
+                if (p.x > maxX) maxX = p.x;
+                if (p.y < minY) minY = p.y;
+                if (p.y > maxY) maxY = p.y;
+              }
+              const spanX = Math.max(1, maxX - minX);
+              const spanY = Math.max(1, maxY - minY);
+              if (spanX < 10 && spanY < 10) {
+                throw new Error("Degenerate silhouette span");
+              }
+
+              const cx = (minX + maxX) * 0.5;
+              const cy = (minY + maxY) * 0.5;
+              const scale = 308 / Math.max(spanX, spanY);
+
+              const dots = rawPts.map((p, idx) => {
+                const nx = (p.x - cx) * scale;
+                const ny = (p.y - cy) * scale;
+                return {
+                  x: nx,
+                  y: ny,
+                  r: 4.3,
+                  ampX: 0.75,
+                  ampY: 0.85,
+                  freq: 2.0 + (idx % 5) * 0.14,
+                  phase: idx * 0.25,
+                  anim: null
+                };
+              });
+
+              resolve(
+                normalizeDotSpec({
+                  viscosity: 0.08,
+                  dots,
+                  motionMod: motionHints || { gentle: true }
+                })
+              );
+            } catch (err) {
+              reject(err);
+            }
+          };
+          img.onerror = () => reject(new Error("Failed to load generated silhouette image"));
+          img.src = dataUrl;
+        });
+      }
+
+      async function queryVisionSilhouette(promptText, signal) {
+        const url = `${AI_ENDPOINTS.visionModel}?key=${AI_ENDPOINTS.apiKey}`;
+        const visualPrompt =
+          `Minimalist clean white single-line vector icon silhouette of "${promptText}" centered on a pure solid #000000 black background. ` +
+          `Bold crisp white monoline strokes with clear negative space separating limbs, wheels, wings, and key features so the subject is 100% recognizable at a glance. ` +
+          `Wide black margin on all sides, no border, no box, no frame, no text, no letters, no shading.`;
+
+        const payload = {
+          contents: [{ parts: [{ text: visualPrompt }] }],
+          generationConfig: {
+            responseModalities: ["TEXT", "IMAGE"]
+          }
+        };
+
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (signal?.aborted) throw new Error("Aborted");
+          try {
+            const res = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+              signal
+            });
+            if (!res.ok) throw new Error(`Vision HTTP ${res.status}`);
+            const data = await res.json();
+            const parts = data?.candidates?.[0]?.content?.parts || [];
+            const imgPart = parts.find((p) => p.inlineData && p.inlineData.data);
+            if (!imgPart) throw new Error("No inlineData image returned");
+            const mime = imgPart.inlineData.mimeType || "image/png";
+            const dataUrl = `data:${mime};base64,${imgPart.inlineData.data}`;
+            return await extractDotsFromSilhouetteImage(dataUrl);
+          } catch (err) {
+            lastErr = err;
+            if (signal?.aborted || attempt === 1) break;
+            await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+          }
+        }
+        throw lastErr || new Error("Vision silhouette generation failed");
+      }
+
+      // =========================================================================
+      // 8. HYBRID AI ENGINE B: STRUCTURED VECTOR PRIMITIVES & KINEMATICS
+      //    (Uses gemini-3-flash-preview with strictly typed {x,y} geometric
+      //     primitives and thought-safe JSON extraction)
+      // =========================================================================
+      const VECTOR_BLUEPRINT_INSTRUCTION =
+        "You are an expert vector illustrator and kinetic animator creating iconic pointillist sculptures in a [-100, 100] x [-100, 100] coordinate canvas (0,0 is center, -y is up, +y is down). " +
+        "Decompose ANY subject or scene requested by the user into 8 to 20 clean, recognizable geometric primitives so that when rendered as white dots on a black background, ANY human immediately recognizes what it is! " +
+        "Available primitive kinds:\n" +
+        "- \"polyline\": points = [{x,y}, {x,y}, ...], closed = true|false\n" +
+        "- \"bezier\": points = [{x:x0,y:y0}, {x:cx1,y:cy1}, {x:cx2,y:cy2}, {x:x1,y:y1}] (cubic bezier curve)\n" +
+        "- \"ellipse\": points = [{x:cx,y:cy}, {x:rx,y:ry}] (center and x/y radii)\n" +
+        "- \"arc\": points = [{x:cx,y:cy}, {x:rx,y:ry}, {x:startDeg,y:endDeg}]\n" +
+        "- \"dot\": points = [{x,y}] (focal landmark like eye, star, hub, ball)\n" +
+        "Rules:\n" +
+        "1) Span approximately -82 to +82 in x and y so the silhouette fills the stage boldly.\n" +
+        "2) NEVER draw an outer border box, frame, or circular badge around the subject.\n" +
+        "3) Leave clear negative space between limbs, wings, wheels, and features.\n" +
+        "4) Assign part_anim (\"none\", \"spin\", \"flap\", \"bounce\", \"wave\", \"pulse\", \"flow_left\", \"flow_right\", \"flow_up\", \"flow_down\", \"reciprocate\") to moving parts, and choose the best overall motion_preset (\"articulated\", \"bounce\", \"spin\", \"drive\", \"fly\", \"pulse\", \"wave\", \"gentle\").";
+
+      const VECTOR_BLUEPRINT_SCHEMA = {
+        type: "OBJECT",
+        properties: {
+          parts_summary: {
+            type: "ARRAY",
+            items: { type: "STRING" }
+          },
+          motion_preset: {
+            type: "STRING"
+          },
+          primitives: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                kind: { type: "STRING" },
+                points: {
+                  type: "ARRAY",
+                  items: {
+                    type: "OBJECT",
+                    properties: {
+                      x: { type: "NUMBER" },
+                      y: { type: "NUMBER" }
+                    },
+                    required: ["x", "y"],
+                    propertyOrdering: ["x", "y"]
+                  }
+                },
+                closed: { type: "BOOLEAN" },
+                part_anim: { type: "STRING" }
+              },
+              required: ["kind", "points", "closed", "part_anim"],
+              propertyOrdering: ["kind", "points", "closed", "part_anim"]
+            }
+          }
+        },
+        required: ["parts_summary", "motion_preset", "primitives"],
+        propertyOrdering: ["parts_summary", "motion_preset", "primitives"]
+      };
+
+      function normalizePointPairs(rawPts) {
+        if (!Array.isArray(rawPts)) return [];
+        const out = [];
+        for (const p of rawPts) {
+          if (Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])) {
+            out.push([p[0], p[1]]);
+          } else if (p && typeof p === "object" && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+            out.push([p.x, p.y]);
+          }
+        }
+        return out;
+      }
+
+      function compileVectorBlueprint(blueprint) {
+        if (!blueprint || !Array.isArray(blueprint.primitives) || blueprint.primitives.length === 0) {
+          throw new Error("Empty vector blueprint");
+        }
+
+        const outDots = [];
+        let hasArticulated = false;
+
+        for (let pIdx = 0; pIdx < blueprint.primitives.length; pIdx++) {
+          const prim = blueprint.primitives[pIdx];
+          const pts = normalizePointPairs(prim.points);
+          if (pts.length === 0) continue;
+
+          // Compute local bounding center for part animation
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (const pair of pts) {
+            if (pair[0] < minX) minX = pair[0];
+            if (pair[0] > maxX) maxX = pair[0];
+            if (pair[1] < minY) minY = pair[1];
+            if (pair[1] > maxY) maxY = pair[1];
+          }
+          const cx = Number.isFinite(minX) ? (minX + maxX) * 0.5 : 0;
+          const cy = Number.isFinite(minY) ? (minY + maxY) * 0.5 : 0;
+          const rApprox = Number.isFinite(minY) ? Math.max(6, (maxY - minY) * 0.5) : 14;
+
+          const pAnim = (prim.part_anim || "none").toLowerCase().trim();
+          let animObj = null;
+          if (pAnim === "spin") {
+            animObj = { type: "orbit", cx: pts[0][0], cy: pts[0][1], omega: 5.5 };
+          } else if (pAnim === "flap") {
+            animObj = { type: "flap", hx: pts[0][0], hy: pts[0][1], swingAmp: 0.38, freq: 3.6, phase: 0 };
+          } else if (pAnim === "bounce") {
+            animObj = { type: "bounceBall", cx, cy0: cy, groundY: Math.min(96, cy + rApprox + 24), radius: rApprox, bounceH: 36, freq: 1.45 };
+          } else if (pAnim === "wave") {
+            animObj = { type: "wave", waveK: 0.08, freq: 3.4, ampX: 1.5, ampY: 5.0 };
+          } else if (pAnim === "pulse") {
+            animObj = { type: "pulse", cx, cy, pulseAmp: 0.16, freq: 3.2 };
+          } else if (pAnim === "reciprocate") {
+            animObj = { type: "reciprocate", ampX: 0, ampY: 12, freq: 6.0, phase: pIdx * 0.4 };
+          } else if (pAnim === "flow_left") {
+            animObj = { type: "flow", x0: maxX, y0: cy, dx: -Math.max(40, maxX - minX), dy: 0, flowSpeed: 1.25, flowPhase: (pIdx % 5) / 5 };
+          } else if (pAnim === "flow_right") {
+            animObj = { type: "flow", x0: minX, y0: cy, dx: Math.max(40, maxX - minX), dy: 0, flowSpeed: 1.25, flowPhase: (pIdx % 5) / 5 };
+          } else if (pAnim === "flow_up") {
+            animObj = { type: "flow", x0: cx, y0: maxY, dx: (pIdx % 2 === 0 ? 5 : -5), dy: -Math.max(36, maxY - minY), flowSpeed: 1.0, flowPhase: (pIdx % 5) / 5 };
+          } else if (pAnim === "flow_down") {
+            animObj = { type: "flow", x0: cx, y0: minY, dx: (pIdx % 2 === 0 ? -4 : 4), dy: Math.max(36, maxY - minY), flowSpeed: 1.15, flowPhase: (pIdx % 5) / 5 };
+          }
+
+          if (animObj) hasArticulated = true;
+          const opts = { r: 4.5, anim: animObj };
+          const kind = (prim.kind || "").toLowerCase().trim();
+
+          if ((kind === "polyline" || kind === "line" || kind === "polygon") && pts.length >= 2) {
+            Vec.poly(outDots, pts, Boolean(prim.closed), 6.2, opts);
+          } else if (kind === "bezier" && pts.length >= 4) {
+            Vec.cubic(outDots, pts[0][0], pts[0][1], pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1], 18, opts);
+          } else if (kind === "bezier" && pts.length === 3) {
+            Vec.quad(outDots, pts[0][0], pts[0][1], pts[1][0], pts[1][1], pts[2][0], pts[2][1], 14, opts);
+          } else if ((kind === "ellipse" || kind === "circle") && pts.length >= 2) {
+            const [ecx, ecy] = pts[0];
+            const [rx, ry] = pts[1];
+            const perim = Math.PI * (3 * (Math.abs(rx) + Math.abs(ry)) - Math.sqrt(Math.max(0, (3 * Math.abs(rx) + Math.abs(ry)) * (Math.abs(rx) + 3 * Math.abs(ry)))));
+            const count = Math.max(10, Math.min(44, Math.round(perim / 6.2)));
+            Vec.arc(outDots, ecx, ecy, Math.abs(rx), Math.abs(ry), 0, TWO_PI, count, opts);
+          } else if (kind === "arc" && pts.length >= 3) {
+            const [acx, acy] = pts[0];
+            const [rx, ry] = pts[1];
+            const [deg0, deg1] = pts[2];
+            const a0 = (deg0 * Math.PI) / 180;
+            const a1 = (deg1 * Math.PI) / 180;
+            const count = Math.max(7, Math.min(34, Math.round((Math.abs(a1 - a0) * Math.max(Math.abs(rx), Math.abs(ry))) / 6.2)));
+            Vec.arc(outDots, acx, acy, Math.abs(rx), Math.abs(ry), a0, a1, count, opts);
+          } else if (kind === "dot" && pts.length >= 1) {
+            outDots.push({
+              x: pts[0][0],
+              y: pts[0][1],
+              r: 5.6,
+              ampX: 0.4,
+              ampY: 0.4,
+              freq: 2.2,
+              phase: pIdx,
+              anim: animObj
+            });
+          } else if (pts.length >= 2) {
+            Vec.poly(outDots, pts, Boolean(prim.closed), 6.2, opts);
+          }
+        }
+
+        if (outDots.length < 16) {
+          throw new Error("Too few dots compiled from vector blueprint");
+        }
+
+        const preset = (blueprint.motion_preset || "gentle").toLowerCase().trim();
+        const motionMod = {
+          articulated: hasArticulated || preset === "articulated",
+          spin: preset === "spin" && !hasArticulated,
+          bounce: preset === "bounce" && !hasArticulated,
+          fly: preset === "fly",
+          drive: preset === "drive",
+          explode: preset === "pulse"
+        };
+
+        return {
+          spec: normalizeDotSpec({
+            viscosity: 0.08,
+            dots: outDots,
+            motionMod
+          }),
+          motionMod
+        };
+      }
+
+      function extractJsonFromCandidate(data) {
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        // Gemini 3 models may emit thought parts before the JSON text part
+        const textPart = parts.find((p) => typeof p.text === "string" && !p.thought && p.text.trim().length > 0)
+          || parts.find((p) => typeof p.text === "string" && p.text.trim().length > 0);
+        let rawText = (textPart?.text || "").trim();
+        if (!rawText) throw new Error("Empty vector response");
+
+        // Strip markdown fences if present
+        rawText = rawText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+        const firstBrace = rawText.indexOf("{");
+        const lastBrace = rawText.lastIndexOf("}");
+        if (firstBrace !== -1 && lastBrace > firstBrace) {
+          rawText = rawText.slice(firstBrace, lastBrace + 1);
+        }
+        return JSON.parse(rawText);
+      }
+
+      async function queryGeminiVectorBlueprint(promptText, signal) {
+        const url = `${AI_ENDPOINTS.vectorModel}?key=${AI_ENDPOINTS.apiKey}`;
+        const payload = {
+          contents: [
+            {
+              parts: [
+                {
+                  text: `Create a detailed, unmistakable geometric vector silhouette with kinetic motion for: "${promptText}"`
+                }
+              ]
+            }
+          ],
+          systemInstruction: {
+            parts: [{ text: VECTOR_BLUEPRINT_INSTRUCTION }]
+          },
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: VECTOR_BLUEPRINT_SCHEMA
+          }
+        };
+
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (signal?.aborted) throw new Error("Aborted");
+          try {
+            const res = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+              signal
+            });
+            if (!res.ok) throw new Error(`Vector HTTP ${res.status}`);
+            const data = await res.json();
+            const parsed = extractJsonFromCandidate(data);
+            return compileVectorBlueprint(parsed);
+          } catch (err) {
+            lastErr = err;
+            if (signal?.aborted || attempt === 1) break;
+            await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+          }
+        }
+        throw lastErr || new Error("Vector blueprint generation failed");
+      }
+
+      // =========================================================================
+      // 9. EXPANDED SCULPTURE LIBRARY + PROCEDURAL MULTI-PART SYNTHESIZER
+      //    (Offline fallback with expressive figures, objects & organic forms)
+      // =========================================================================
+      const VECTOR_SCULPTURES = {
+        // --- AVIATION & SPACE ---
+        airplane() {
+          const d = [];
+          Vec.cubic(d, -112, 74, -42, 22, 46, -32, 120, -68, 17, { r: 4.8 });
+          Vec.cubic(d, -112, 74, -22, 42, 66, -12, 120, -68, 17, { r: 4.8 });
+          Vec.line(d, 78, -46, 98, -56, 3, { r: 4.0 });
+          Vec.line(d, -28, 26, 54, -22, 7, { r: 3.6 });
+          Vec.poly(d, [[-4, -6], [-86, -114], [-106, -100], [-42, 18]], false, 11, { r: 4.8 });
+          Vec.poly(d, [[14, 16], [98, 108], [78, 122], [-24, 38]], false, 11, { r: 4.8 });
+          Vec.poly(d, [[-88, 58], [-134, 20], [-140, 38], [-110, 72]], false, 10, { r: 4.6 });
+          Vec.poly(d, [[-98, 76], [-116, 114], [-130, 104], [-112, 74]], false, 10, { r: 4.6 });
+          for (let i = 0; i < 6; i++) {
+            d.push({
+              x: -94 - i * 11,
+              y: -106 + i * 7,
+              r: 3.8,
+              ampX: 0,
+              ampY: 0,
+              freq: 2.0,
+              phase: i,
+              anim: { type: "flow", x0: -92, y0: -108, dx: -64, dy: 42, flowSpeed: 1.35, flowPhase: i / 6 }
+            });
+            d.push({
+              x: 84 - i * 11,
+              y: 114 + i * 7,
+              r: 3.8,
+              ampX: 0,
+              ampY: 0,
+              freq: 2.0,
+              phase: i + 2,
+              anim: { type: "flow", x0: 88, y0: 112, dx: -64, dy: 42, flowSpeed: 1.35, flowPhase: i / 6 }
+            });
+          }
+          return { viscosity: 0.08, motionMod: { fly: true }, dots: d };
+        },
+
+        paper_airplane() {
+          const d = [];
+          Vec.poly(d, [[122, -62], [-114, -18], [-44, 18], [122, -62]], false, 11, { r: 4.8 });
+          Vec.poly(d, [[122, -62], [-22, 88], [-44, 18]], false, 11, { r: 4.8 });
+          Vec.poly(d, [[-44, 18], [-58, 76], [-28, 54]], false, 10, { r: 4.4 });
+          return { viscosity: 0.08, motionMod: { fly: true }, dots: d };
+        },
+
+        helicopter() {
+          const d = [];
+          Vec.line(d, -128, -68, 128, -68, 18, { r: 4.6, anim: { type: "reciprocate", ampX: 16, ampY: 0, freq: 14, phase: 0 } });
+          Vec.line(d, -16, -68, -16, -42, 3, { r: 4.8 });
+          Vec.cubic(d, -84, 8, -84, -44, 16, -46, 38, -8, 16, { r: 5.2 });
+          Vec.cubic(d, -84, 8, -76, 44, 14, 44, 38, -8, 15, { r: 5.0 });
+          Vec.line(d, 38, -8, 124, -18, 8, { r: 4.8 });
+          Vec.arc(d, 124, -18, 18, 18, 0, TWO_PI, 8, { r: 4.2, anim: { type: "orbit", cx: 124, cy: -18, omega: 9.0 } });
+          Vec.line(d, -68, 56, 26, 56, 8, { r: 4.8 });
+          Vec.line(d, -46, 36, -46, 56, 3, { r: 4.6 });
+          Vec.line(d, 4, 36, 4, 56, 3, { r: 4.6 });
+          return { viscosity: 0.09, skipAutoScale: true, motionMod: { fly: true, articulated: true }, dots: d };
+        },
+
+        rocket() {
+          const half = [];
+          Vec.cubic(half, 0, -134, 34, -92, 42, -24, 36, 56, 16, { r: 5.0 });
+          Vec.line(half, 0, 56, 36, 56, 4, { r: 4.8 });
+          Vec.poly(half, [[36, 14], [76, 58], [72, 82], [36, 52]], false, 11, { r: 4.6 });
+          Vec.arc(half, 0, -32, 16, 16, -Math.PI * 0.5, Math.PI * 0.5, 6, { r: 4.2 });
+          const dots = Vec.mirrorX(half, true);
+          for (let f = 0; f < 14; f++) {
+            dots.push({
+              x: ((f % 5) - 2) * 10,
+              y: 66 + (f % 4) * 16,
+              r: 4.8,
+              ampX: 0,
+              ampY: 0,
+              freq: 2.0,
+              phase: f,
+              anim: { type: "flow", x0: ((f % 5) - 2) * 9, y0: 62, dx: ((f % 5) - 2) * 8, dy: 72, flowSpeed: 1.5, flowPhase: f / 14, grow: 0.35 }
+            });
+          }
+          return { viscosity: 0.12, dots };
+        },
+
+        ufo() {
+          const half = [];
+          Vec.cubic(half, 0, -76, 42, -76, 56, -44, 58, -22, 10, { r: 4.8 });
+          Vec.cubic(half, 58, -22, 118, -14, 134, 6, 112, 22, 10, { r: 5.0 });
+          Vec.line(half, 0, 22, 112, 22, 9, { r: 4.8 });
+          half.push({ x: 36, y: 2, r: 5.4, ampX: 0.6, ampY: 0.6, freq: 3.4, phase: 0 });
+          half.push({ x: 82, y: 4, r: 5.4, ampX: 0.6, ampY: 0.6, freq: 3.4, phase: 1.0 });
+          Vec.line(half, 28, 34, 68, 124, 6, { r: 3.8, ampX: 2.0, ampY: 3.0, freq: 3.0 });
+          return { viscosity: 0.10, dots: Vec.mirrorX(half, true) };
+        },
+
+        saturn() {
+          const d = [];
+          Vec.arc(d, 0, 0, 56, 56, 0, TWO_PI, 26, { r: 5.2 });
+          Vec.arc(d, 0, 0, 34, 56, -1.2, 1.2, 8, { r: 4.0 });
+          for (let i = 0; i < 48; i++) {
+            const a = (i / 48) * TWO_PI;
+            const p = rotate(Math.cos(a) * 134, Math.sin(a) * 34, -0.36);
+            const isBehind = Math.sin(a) < -0.25 && Math.hypot(p.x, p.y) < 52;
+            if (!isBehind) {
+              d.push({ x: p.x, y: p.y, r: 4.4, ampX: 0, ampY: 0, freq: 2.0, phase: a, anim: { type: "orbit", cx: 0, cy: 0, omega: 0.75, phase: 0 } });
+            }
+          }
+          return { viscosity: 0.10, dots: d };
+        },
+
+        solar_system() {
+          const d = [];
+          Vec.phyllotaxis(d, 0, 0, 22, 22, 11, { r: 5.4, ampX: 0.7, ampY: 0.7, freq: 2.4 });
+          const orbits = [
+            { r: 52, omega: 2.4, planetR: 6.8, dots: 16, phase0: 0.4 },
+            { r: 94, omega: 1.55, planetR: 8.2, dots: 22, phase0: 2.1 },
+            { r: 138, omega: 0.95, planetR: 9.2, dots: 28, phase0: 4.2, hasRing: true }
+          ];
+          for (const orb of orbits) {
+            for (let i = 0; i < orb.dots; i++) {
+              const a = (i / orb.dots) * TWO_PI;
+              d.push({ x: Math.cos(a) * orb.r, y: Math.sin(a) * orb.r, r: 3.2, ampX: 0.25, ampY: 0.25, freq: 1.8, phase: a });
+            }
+            d.push({ x: orb.r, y: 0, r: orb.planetR, ampX: 0, ampY: 0, freq: 2.0, phase: 0, anim: { type: "orbit", cx: 0, cy: 0, omega: orb.omega, phase: orb.phase0 } });
+            if (orb.hasRing) {
+              for (const off of [-14, 14]) {
+                d.push({ x: orb.r + off, y: 0, r: 4.0, ampX: 0, ampY: 0, freq: 2.0, phase: 0, anim: { type: "orbit", cx: 0, cy: 0, omega: orb.omega, phase: orb.phase0 } });
+              }
+            }
+          }
+          return { viscosity: 0.10, skipAutoScale: true, motionMod: { articulated: true }, dots: d };
+        },
+
+        astronaut() {
+          const half = [];
+          Vec.arc(half, 0, -68, 44, 42, -Math.PI * 0.5, Math.PI * 0.5, 11, { r: 5.2 });
+          Vec.arc(half, 0, -68, 28, 24, -Math.PI * 0.5, Math.PI * 0.5, 8, { r: 4.2 });
+          Vec.poly(half, [[0, -24], [42, -24], [46, 42], [0, 42]], false, 12, { r: 5.0 });
+          Vec.cubic(half, 42, -16, 78, -28, 96, -54, 88, -74, 8, { r: 4.8, ampY: 3.0 });
+          Vec.cubic(half, 18, 42, 22, 84, 34, 108, 46, 118, 8, { r: 4.8, ampY: 2.2 });
+          return { viscosity: 0.10, dots: Vec.mirrorX(half, true) };
+        },
+
+        satellite() {
+          const half = [];
+          Vec.poly(half, [[0, -24], [24, -24], [24, 24], [0, 24]], false, 10, { r: 5.0 });
+          Vec.poly(half, [[34, -36], [126, -36], [126, 36], [34, 36]], true, 12, { r: 4.6 });
+          Vec.line(half, 24, 0, 126, 0, 8, { r: 4.2 });
+          Vec.arc(half, 0, 42, 24, 14, 0, Math.PI * 0.5, 5, { r: 4.4 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        hot_air_balloon() {
+          const half = [];
+          Vec.cubic(half, 0, -132, 74, -132, 92, -48, 34, 42, 18, { r: 5.0, ampY: 2.8 });
+          Vec.cubic(half, 0, -132, 36, -124, 46, -48, 18, 42, 14, { r: 4.2, ampY: 2.8 });
+          Vec.line(half, 28, 44, 20, 74, 3, { r: 4.0, ampY: 2.8 });
+          Vec.poly(half, [[0, 74], [24, 74], [20, 106], [0, 106]], false, 10, { r: 4.6, ampY: 2.8 });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        // --- VEHICLES & TRANSPORT ---
+        moving_car() {
+          const d = [];
+          Vec.cubic(d, -118, 22, -118, -4, -92, -12, -64, -14, 8, { r: 5.0, ampX: 0.2, ampY: 0.3 });
+          Vec.cubic(d, -64, -14, -36, -52, 26, -52, 58, -14, 15, { r: 5.0, ampX: 0.2, ampY: 0.3 });
+          Vec.cubic(d, 58, -14, 96, -10, 122, 2, 122, 24, 8, { r: 5.0, ampX: 0.2, ampY: 0.3 });
+          Vec.line(d, -118, 24, -96, 24, 3, { r: 4.8 });
+          Vec.line(d, -38, 24, 38, 24, 6, { r: 4.8 });
+          Vec.line(d, 96, 24, 122, 24, 3, { r: 4.8 });
+          Vec.line(d, -52, -14, 48, -14, 7, { r: 4.2 });
+          Vec.line(d, -6, -46, -6, -14, 3, { r: 4.2 });
+          d.push({ x: 118, y: 6, r: 5.6, ampX: 0.2, ampY: 0.4, freq: 3.0, phase: 0 });
+          for (const wx of [-66, 66]) {
+            const wy = 28;
+            const wheelAnim = { type: "orbit", cx: wx, cy: wy, omega: 8.2 };
+            for (let i = 0; i < 12; i++) {
+              const a = (i / 12) * TWO_PI;
+              d.push({ x: wx + Math.cos(a) * 25, y: wy + Math.sin(a) * 25, r: 4.6, ampX: 0, ampY: 0, freq: 2.0, phase: a, anim: { ...wheelAnim } });
+            }
+            for (let s = 0; s < 4; s++) {
+              const a = (s / 4) * TWO_PI;
+              d.push({ x: wx + Math.cos(a) * 13, y: wy + Math.sin(a) * 13, r: 3.8, ampX: 0, ampY: 0, freq: 2.0, phase: a, anim: { ...wheelAnim } });
+            }
+            d.push({ x: wx, y: wy, r: 5.6, ampX: 0, ampY: 0, freq: 2.0, phase: 0 });
+          }
+          for (let i = 0; i < 12; i++) {
+            d.push({ x: 145 - (i / 12) * 290, y: 62, r: 4.4, ampX: 0, ampY: 0, freq: 2.0, phase: i, anim: { type: "flow", x0: 148, y0: 62, dx: -296, dy: 0, flowSpeed: 1.35, flowPhase: i / 12 } });
+          }
+          for (let i = 0; i < 7; i++) {
+            d.push({ x: -124 - i * 10, y: 18 - i * 3, r: 4.6, ampX: 0, ampY: 0, freq: 2.0, phase: i * 0.9, anim: { type: "flow", x0: -124, y0: 20, dx: -78, dy: -24, flowSpeed: 1.15, flowPhase: i / 7, wobbleFreq: 2, wobbleAmpY: 4, grow: 0.65 } });
+          }
+          return { viscosity: 0.09, skipAutoScale: true, motionMod: { drive: true, articulated: true }, dots: d };
+        },
+
+        car_engine() {
+          const d = [];
+          const crankY = 72;
+          const rodR = 21;
+          const rodL = 58;
+          const omega = 5.4;
+          const cylinders = [
+            { cx: -78, phase: 0 },
+            { cx: 0, phase: (2 * Math.PI) / 3 },
+            { cx: 78, phase: (4 * Math.PI) / 3 }
+          ];
+          Vec.line(d, -112, crankY, 112, crankY, 13, { r: 4.2, ampX: 0.2, ampY: 0.2 });
+          Vec.line(d, -112, 102, 112, 102, 13, { r: 4.8, ampX: 0.2, ampY: 0.2 });
+          Vec.line(d, -112, -58, 112, -58, 13, { r: 5.0, ampX: 0.2, ampY: 0.2 });
+          for (const cyl of cylinders) {
+            const { cx, phase } = cyl;
+            Vec.line(d, cx - 23, -52, cx - 23, 36, 5, { r: 4.4, ampX: 0.15, ampY: 0.15 });
+            Vec.line(d, cx + 23, -52, cx + 23, 36, 5, { r: 4.4, ampX: 0.15, ampY: 0.15 });
+            d.push({ x: cx - 10, y: -50, r: 4.2, ampX: 0, ampY: 0, freq: 2.0, phase, anim: { type: "crankPiston", part: "valve", cx, cy: crankY, rodR, rodL, omega, phase, valveOffset: 0 } });
+            d.push({ x: cx + 10, y: -50, r: 4.2, ampX: 0, ampY: 0, freq: 2.0, phase, anim: { type: "crankPiston", part: "valve", cx, cy: crankY, rodR, rodL, omega, phase, valveOffset: Math.PI } });
+            d.push({ x: cx, y: -42, r: 4.8, ampX: 0, ampY: 0, freq: 2.0, phase, anim: { type: "crankPiston", part: "spark", cx, cy: crankY, rodR, rodL, omega, phase } });
+            for (const rowOff of [-11, 0]) {
+              for (const colOff of [-14, 0, 14]) {
+                d.push({ x: cx + colOff, y: rowOff, r: 4.8, ampX: 0, ampY: 0, freq: 2.0, phase, anim: { type: "crankPiston", part: "piston", cx, cy: crankY, rodR, rodL, omega, phase, offsetY: rowOff } });
+              }
+            }
+            for (let k = 0; k < 4; k++) {
+              const rodT = k / 3;
+              d.push({ x: cx, y: 25 + rodT * 35, r: k === 0 || k === 3 ? 5.4 : 4.2, ampX: 0, ampY: 0, freq: 2.0, phase, anim: { type: "crankPiston", part: "rod", cx, cy: crankY, rodR, rodL, omega, phase, rodT } });
+            }
+            d.push({ x: cx, y: crankY + 16, r: 5.6, ampX: 0, ampY: 0, freq: 2.0, phase, anim: { type: "crankPiston", part: "crank", cx, cy: crankY, rodR, rodL, omega, phase } });
+          }
+          return { viscosity: 0.09, skipAutoScale: true, motionMod: { articulated: true }, dots: d };
+        },
+
+        truck() {
+          const d = [];
+          Vec.poly(d, [[-116, 26], [-116, -48], [24, -48], [24, 26]], true, 12, { r: 4.8 });
+          Vec.poly(d, [[24, -28], [76, -28], [108, -2], [108, 26], [24, 26]], false, 11, { r: 4.8 });
+          Vec.poly(d, [[42, -20], [72, -20], [92, -2], [42, -2]], true, 10, { r: 4.0 });
+          for (const wx of [-74, -22, 68]) {
+            const wheelAnim = { type: "orbit", cx: wx, cy: 36, omega: 7.5 };
+            Vec.arc(d, wx, 36, 22, 22, 0, TWO_PI, 10, { r: 4.6, anim: wheelAnim });
+            d.push({ x: wx, y: 36, r: 5.2, ampX: 0, ampY: 0, freq: 2.0, phase: 0 });
+          }
+          return { viscosity: 0.09, motionMod: { drive: true, articulated: true }, dots: d };
+        },
+
+        bicycle() {
+          const d = [];
+          for (const wx of [-78, 78]) {
+            const wheelAnim = { type: "orbit", cx: wx, cy: 42, omega: 5.5 };
+            Vec.arc(d, wx, 42, 42, 42, 0, TWO_PI, 20, { r: 4.6, anim: wheelAnim });
+            for (let s = 0; s < 4; s++) {
+              const a = (s / 4) * TWO_PI;
+              d.push({ x: wx + Math.cos(a) * 21, y: 42 + Math.sin(a) * 21, r: 3.6, ampX: 0, ampY: 0, freq: 2.0, phase: a, anim: { ...wheelAnim } });
+            }
+          }
+          Vec.poly(d, [[-78, 42], [-22, -14], [46, -14], [-8, 42], [-78, 42]], false, 11, { r: 4.6 });
+          Vec.line(d, -22, -14, -8, 42, 6, { r: 4.6 });
+          Vec.line(d, 46, -14, 78, 42, 6, { r: 4.6 });
+          Vec.line(d, -36, -26, -12, -26, 4, { r: 4.8 });
+          Vec.poly(d, [[46, -14], [42, -36], [58, -36]], false, 10, { r: 4.6 });
+          return { viscosity: 0.08, dots: d };
+        },
+
+        skateboard() {
+          const d = [];
+          // Rider silhouette doing an ollie / kickflip
+          Vec.arc(d, -4, -92, 16, 16, 0, TWO_PI, 10, { r: 4.6, ampY: 3.2 });
+          Vec.line(d, -6, -76, -12, -32, 7, { r: 4.8, ampY: 3.2 });
+          Vec.poly(d, [[-68, -62], [-10, -64], [52, -52]], false, 10, { r: 4.4, ampY: 3.6 });
+          Vec.poly(d, [[-12, -32], [-46, -6], [-48, 34]], false, 10, { r: 4.6, ampY: 3.2 });
+          Vec.poly(d, [[-12, -32], [28, -8], [46, 26]], false, 10, { r: 4.6, ampY: 3.2 });
+          // Angled skateboard deck + spinning wheels
+          Vec.cubic(d, -96, 48, -42, 42, 34, 34, 88, 22, 18, { r: 5.0, ampY: 4.0 });
+          Vec.arc(d, -56, 56, 11, 11, 0, TWO_PI, 7, { r: 4.2, anim: { type: "orbit", cx: -56, cy: 56, omega: 9.0 } });
+          Vec.arc(d, 52, 42, 11, 11, 0, TWO_PI, 7, { r: 4.2, anim: { type: "orbit", cx: 52, cy: 42, omega: 9.0 } });
+          return { viscosity: 0.09, motionMod: { bounce: true }, dots: d };
+        },
+
+        motorcycle() {
+          const d = [];
+          for (const wx of [-84, 84]) {
+            const wheelAnim = { type: "orbit", cx: wx, cy: 44, omega: 8.5 };
+            Vec.arc(d, wx, 44, 34, 34, 0, TWO_PI, 16, { r: 4.8, anim: wheelAnim });
+            d.push({ x: wx, y: 44, r: 5.4, ampX: 0, ampY: 0, freq: 2.0, phase: 0 });
+          }
+          Vec.line(d, 84, 44, 38, -34, 8, { r: 4.8 });
+          Vec.line(d, 22, -38, 52, -32, 4, { r: 4.6 });
+          Vec.cubic(d, -68, -6, -18, -34, 24, -28, 46, -12, 12, { r: 5.0 });
+          Vec.poly(d, [[-84, 44], [-18, 28], [32, -8], [-44, -4], [-84, 44]], false, 11, { r: 4.6 });
+          Vec.line(d, -22, 34, -96, 22, 7, { r: 4.4 });
+          return { viscosity: 0.09, motionMod: { drive: true, articulated: true }, dots: d };
+        },
+
+        moving_train() {
+          const d = [];
+          Vec.poly(d, [[-96, 36], [-96, -20], [-14, -20], [-14, -56], [68, -56], [68, 36]], true, 13, { r: 4.8 });
+          Vec.poly(d, [[-96, 36], [-122, 50], [-96, 50]], false, 10, { r: 4.6 });
+          Vec.poly(d, [[-80, -20], [-86, -56], [-62, -56], [-68, -20]], false, 10, { r: 4.6 });
+          for (const [wx, wr] of [[-66, 17], [-22, 17], [34, 24]]) {
+            const wheelAnim = { type: "orbit", cx: wx, cy: 52, omega: -6.8 };
+            for (let i = 0; i < 9; i++) {
+              const a = (i / 9) * TWO_PI;
+              d.push({ x: wx + Math.cos(a) * wr, y: 52 + Math.sin(a) * wr, r: 4.4, ampX: 0, ampY: 0, freq: 2.0, phase: a, anim: { ...wheelAnim } });
+            }
+            d.push({ x: wx, y: 52, r: 5.0, ampX: 0, ampY: 0, freq: 2.0, phase: 0 });
+          }
+          for (let i = 0; i < 11; i++) {
+            d.push({ x: -140 + (i / 11) * 280, y: 82, r: 4.2, ampX: 0, ampY: 0, freq: 2.0, phase: i, anim: { type: "flow", x0: -145, y0: 82, dx: 290, dy: 0, flowSpeed: 1.2, flowPhase: i / 11 } });
+          }
+          for (let i = 0; i < 10; i++) {
+            d.push({ x: -74 + i * 16, y: -66 - i * 8, r: 4.8, ampX: 0, ampY: 0, freq: 2.0, phase: i, anim: { type: "flow", x0: -74, y0: -64, dx: 165, dy: -68, flowSpeed: 0.95, flowPhase: i / 10, wobbleFreq: 2, wobbleAmpY: 5, grow: 0.55 } });
+          }
+          return { viscosity: 0.10, skipAutoScale: true, motionMod: { drive: true, articulated: true }, dots: d };
+        },
+
+        sailboat() {
+          const d = [];
+          Vec.poly(d, [[-98, 42], [98, 42], [68, 86], [-68, 86]], true, 12, { r: 5.0, ampY: 2.4 });
+          Vec.line(d, 0, 42, 0, -116, 13, { r: 4.8, ampY: 2.4 });
+          Vec.cubic(d, 4, -108, 72, -62, 84, -8, 82, 26, 15, { r: 4.8, ampX: 2.0, ampY: 2.4 });
+          Vec.line(d, 4, 26, 82, 26, 8, { r: 4.6, ampY: 2.4 });
+          Vec.poly(d, [[-6, -94], [-78, 24], [-6, 24]], false, 11, { r: 4.6, ampY: 2.4 });
+          for (let i = 0; i < 16; i++) {
+            const x = -124 + (i / 15) * 248;
+            d.push({ x, y: 102 + Math.sin(i * 1.1) * 5, r: 4.2, ampX: 2.5, ampY: 2.2, freq: 2.6, phase: i * 0.5 });
+          }
+          return { viscosity: 0.10, dots: d };
+        },
+
+        submarine() {
+          const d = [];
+          Vec.cubic(d, -104, 18, -104, -26, 98, -26, 98, 18, 20, { r: 5.2 });
+          Vec.cubic(d, -104, 18, -98, 54, 92, 54, 98, 18, 18, { r: 5.0 });
+          Vec.poly(d, [[-26, -14], [-18, -52], [22, -52], [28, -14]], false, 10, { r: 4.8 });
+          Vec.poly(d, [[2, -52], [2, -76], [22, -76]], false, 9, { r: 4.4 });
+          Vec.line(d, -118, -6, -118, 42, 5, { r: 4.6, anim: { type: "reciprocate", ampX: 0, ampY: 8, freq: 10, phase: 0 } });
+          for (const px of [-44, -12, 20, 52]) {
+            d.push({ x: px, y: 14, r: 4.8, ampX: 0.4, ampY: 0.4, freq: 2.0, phase: px });
+          }
+          return { viscosity: 0.10, dots: d };
+        },
+
+        // --- ANIMALS, BIRDS, MARINE & INSECTS ---
+        cat() {
+          const half = [];
+          Vec.poly(half, [[18, -76], [48, -126], [62, -62]], false, 11, { r: 4.8, ampY: 1.5 });
+          Vec.cubic(half, 0, -82, 34, -84, 68, -64, 64, -28, 10, { r: 5.0 });
+          Vec.cubic(half, 64, -28, 60, 4, 28, 16, 0, 16, 8, { r: 5.0 });
+          half.push({ x: 26, y: -38, r: 5.6, ampX: 0.5, ampY: 0.5, freq: 2.2, phase: 0 });
+          half.push({ x: 0, y: -20, r: 4.8, ampX: 0.4, ampY: 0.4, freq: 2.2, phase: 0.5 });
+          Vec.line(half, 34, -22, 86, -28, 4, { r: 4.0, ampX: 2.0 });
+          Vec.line(half, 34, -14, 84, -10, 4, { r: 4.0, ampX: 2.0 });
+          Vec.cubic(half, 28, 16, 56, 44, 58, 92, 36, 118, 9, { r: 5.0 });
+          Vec.line(half, 0, 118, 36, 118, 4, { r: 4.8 });
+          const dots = Vec.mirrorX(half, true);
+          Vec.cubic(dots, 46, 108, 108, 104, 128, 44, 106, 12, 10, { r: 4.6, ampX: 4.0, ampY: 3.5, freq: 2.6 });
+          return { viscosity: 0.09, dots };
+        },
+
+        dog() {
+          const d = [];
+          Vec.cubic(d, -84, -46, -98, -76, -64, -96, -34, -76, 9, { r: 5.0 });
+          Vec.poly(d, [[-84, -46], [-116, -42], [-114, -24], [-72, -22]], false, 11, { r: 4.8 });
+          Vec.cubic(d, -52, -74, -24, -64, -26, -18, -48, -22, 8, { r: 4.6, ampX: 2.0 });
+          Vec.cubic(d, -42, -62, -24, -18, 28, -16, 66, -12, 14, { r: 5.0 });
+          Vec.line(d, -68, 28, 56, 28, 10, { r: 4.8 });
+          Vec.line(d, -64, 28, -64, 96, 7, { r: 4.8 });
+          Vec.line(d, -42, 28, -42, 96, 7, { r: 4.8 });
+          Vec.line(d, 38, 28, 38, 96, 7, { r: 4.8 });
+          Vec.line(d, 58, 24, 62, 96, 7, { r: 4.8 });
+          Vec.quad(d, 66, -12, 92, -36, 104, -62, 6, { r: 4.6, ampX: 5.0, ampY: 4.5, freq: 4.2 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        lion() {
+          const half = [];
+          for (let i = 0; i < 16; i++) {
+            const a = -Math.PI * 0.5 + (i / 15) * Math.PI;
+            const rOuter = i % 2 === 0 ? 108 : 94;
+            half.push({ x: Math.cos(a) * rOuter, y: -12 + Math.sin(a) * rOuter, r: 5.2, ampX: 2.0, ampY: 2.0, freq: 2.0, phase: i * 0.4 });
+          }
+          Vec.arc(half, 0, -10, 54, 58, -Math.PI * 0.5, Math.PI * 0.5, 11, { r: 4.8 });
+          Vec.arc(half, 42, -58, 16, 16, -0.6, 2.2, 6, { r: 4.4 });
+          half.push({ x: 22, y: -22, r: 5.4, ampX: 0.5, ampY: 0.5, freq: 1.6, phase: 0 });
+          Vec.poly(half, [[0, -4], [12, 4], [0, 14]], false, 9, { r: 4.4 });
+          Vec.quad(half, 0, 14, 14, 26, 26, 20, 4, { r: 4.2 });
+          return { viscosity: 0.10, dots: Vec.mirrorX(half, true) };
+        },
+
+        wolf() {
+          const d = [];
+          Vec.poly(d, [[-56, 86], [-48, 12], [-66, -34], [-96, -86], [-80, -96], [-44, -64], [-34, -92], [-22, -62]], false, 11, { r: 4.8 });
+          Vec.cubic(d, -22, -62, 16, -38, 42, 12, 54, 86, 15, { r: 5.0 });
+          Vec.line(d, -56, 86, 54, 86, 9, { r: 4.8 });
+          Vec.poly(d, [[-48, 28], [-26, 36], [-8, 22], [12, 34], [34, 24]], false, 12, { r: 4.2 });
+          for (let w = 0; w < 3; w++) {
+            Vec.arc(d, -96, -94, 22 + w * 18, 22 + w * 18, -2.5, -1.3, 5, { r: 3.8, ampX: 2.5, ampY: 2.5, freq: 2.8, phase: w * 0.9 });
+          }
+          return { viscosity: 0.09, dots: d };
+        },
+
+        bear() {
+          const half = [];
+          Vec.arc(half, 0, -56, 52, 46, -Math.PI * 0.5, Math.PI * 0.5, 11, { r: 5.0 });
+          Vec.arc(half, 42, -94, 18, 18, 0, TWO_PI, 8, { r: 4.6 });
+          half.push({ x: 20, y: -62, r: 5.0, ampX: 0.5, ampY: 0.5, freq: 1.6, phase: 0 });
+          Vec.arc(half, 0, -44, 16, 12, -Math.PI * 0.5, Math.PI * 0.5, 5, { r: 4.2 });
+          Vec.cubic(half, 36, -16, 76, 18, 78, 84, 44, 112, 12, { r: 5.2 });
+          Vec.line(half, 0, 112, 44, 112, 4, { r: 4.8 });
+          Vec.cubic(half, 34, 6, 62, 22, 64, 52, 38, 62, 7, { r: 4.6, ampY: 2.0 });
+          return { viscosity: 0.10, dots: Vec.mirrorX(half, true) };
+        },
+
+        bunny() {
+          const half = [];
+          Vec.cubic(half, 12, -52, 6, -104, 18, -144, 32, -138, 10, { r: 4.6, ampX: 1.8, ampY: 1.8 });
+          Vec.cubic(half, 32, -138, 42, -124, 36, -84, 26, -48, 9, { r: 4.6, ampX: 1.8, ampY: 1.8 });
+          Vec.arc(half, 0, -24, 42, 36, -Math.PI * 0.5, Math.PI * 0.5, 9, { r: 4.8 });
+          half.push({ x: 18, y: -28, r: 5.0, ampX: 0.5, ampY: 0.5, freq: 1.8, phase: 0 });
+          Vec.cubic(half, 30, 8, 64, 34, 62, 88, 34, 112, 10, { r: 5.0 });
+          Vec.line(half, 0, 112, 42, 112, 5, { r: 4.8 });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        elephant() {
+          const d = [];
+          Vec.cubic(d, -74, -44, -64, -92, 42, -94, 78, -32, 18, { r: 5.2 });
+          Vec.cubic(d, -74, -44, -108, -28, -114, 34, -84, 56, 12, { r: 5.0, ampX: 2.5 });
+          Vec.cubic(d, -84, 56, -68, 64, -64, 34, -68, 14, 7, { r: 4.6 });
+          Vec.cubic(d, -38, -56, -4, -64, 4, -12, -34, -4, 11, { r: 4.6 });
+          Vec.line(d, -58, 22, -58, 96, 7, { r: 5.0 });
+          Vec.line(d, -26, 26, -26, 96, 7, { r: 5.0 });
+          Vec.line(d, 36, 26, 36, 96, 7, { r: 5.0 });
+          Vec.line(d, 68, 18, 68, 96, 7, { r: 5.0 });
+          Vec.line(d, -26, 54, 36, 54, 6, { r: 4.8 });
+          Vec.quad(d, 78, -32, 98, -14, 94, 16, 4, { r: 4.2, ampX: 3.0 });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        giraffe() {
+          const d = [];
+          Vec.line(d, -42, 18, -76, -108, 14, { r: 4.8, ampX: 1.6 });
+          Vec.line(d, -22, 24, -62, -106, 14, { r: 4.8, ampX: 1.6 });
+          Vec.poly(d, [[-76, -108], [-104, -102], [-102, -88], [-62, -96]], false, 10, { r: 4.6 });
+          Vec.line(d, -74, -110, -78, -128, 3, { r: 4.0 });
+          Vec.line(d, -64, -108, -66, -126, 3, { r: 4.0 });
+          Vec.line(d, -22, 24, 58, 46, 9, { r: 5.0 });
+          Vec.line(d, -42, 46, 54, 62, 9, { r: 5.0 });
+          Vec.line(d, -38, 46, -42, 126, 8, { r: 4.6 });
+          Vec.line(d, -24, 48, -22, 126, 8, { r: 4.6 });
+          Vec.line(d, 40, 62, 38, 126, 8, { r: 4.6 });
+          Vec.line(d, 54, 58, 58, 126, 8, { r: 4.6 });
+          Vec.quad(d, 58, 46, 76, 68, 72, 94, 5, { r: 4.0, ampX: 3.0 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        horse() {
+          const d = [];
+          Vec.poly(d, [[-54, -46], [-94, -36], [-88, -20], [-46, -22]], false, 10, { r: 4.8 });
+          Vec.line(d, -52, -48, -46, -72, 3, { r: 4.4 });
+          Vec.cubic(d, -46, -54, -18, -42, -8, -8, 66, -6, 14, { r: 5.0 });
+          Vec.cubic(d, -46, -22, -42, 12, -26, 34, 58, 34, 13, { r: 5.0 });
+          Vec.line(d, -26, 34, -44, 108, 8, { r: 4.6 });
+          Vec.line(d, -10, 34, -8, 108, 8, { r: 4.6 });
+          Vec.line(d, 44, 34, 42, 108, 8, { r: 4.6 });
+          Vec.line(d, 58, 22, 76, 106, 8, { r: 4.6 });
+          Vec.cubic(d, 66, -6, 98, 4, 108, 44, 96, 76, 8, { r: 4.6, ampX: 4.0, ampY: 3.0 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        unicorn() {
+          const base = VECTOR_SCULPTURES.horse();
+          Vec.line(base.dots, -66, -52, -96, -98, 5, { r: 4.4 });
+          return base;
+        },
+
+        penguin() {
+          const half = [];
+          Vec.cubic(half, 0, -106, 42, -106, 52, -64, 48, -24, 10, { r: 5.0 });
+          Vec.cubic(half, 48, -24, 84, 8, 86, 48, 56, 54, 9, { r: 4.6, ampX: 2.8, ampY: 3.0, freq: 2.8 });
+          Vec.cubic(half, 52, 24, 64, 68, 54, 102, 22, 108, 9, { r: 5.0 });
+          Vec.cubic(half, 0, -34, 32, -32, 36, 56, 0, 92, 10, { r: 4.2 });
+          half.push({ x: 20, y: -74, r: 5.0, ampX: 0.5, ampY: 0.5, freq: 1.8, phase: 0 });
+          Vec.poly(half, [[0, -64], [14, -56], [0, -48]], false, 9, { r: 4.4 });
+          Vec.line(half, 14, 114, 38, 114, 3, { r: 4.4 });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        bird() {
+          const d = [];
+          Vec.cubic(d, -84, 18, -56, -18, 8, -22, 54, -4, 12, { r: 5.0 });
+          Vec.cubic(d, -84, 18, -42, 46, 18, 42, 54, -4, 12, { r: 5.0 });
+          Vec.arc(d, 64, -18, 22, 20, -2.4, 1.4, 9, { r: 4.8 });
+          Vec.poly(d, [[84, -22], [112, -14], [84, -8]], false, 9, { r: 4.4 });
+          Vec.poly(d, [[-84, 18], [-128, -4], [-112, 18], [-126, 36], [-84, 18]], false, 11, { r: 4.6 });
+          const wingAnim = { type: "flap", hx: -8, hy: -10, swingAmp: 0.42, freq: 3.6, phase: 0 };
+          Vec.cubic(d, -8, -10, -34, -92, 28, -112, 46, -54, 14, { r: 4.8, anim: wingAnim });
+          Vec.cubic(d, 46, -54, 24, -36, 14, -18, 12, -8, 7, { r: 4.4, anim: wingAnim });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        owl() {
+          const half = [];
+          Vec.poly(half, [[0, -76], [34, -84], [48, -104], [52, -62]], false, 10, { r: 4.8 });
+          Vec.arc(half, 24, -48, 20, 20, 0, TWO_PI, 9, { r: 4.6 });
+          half.push({ x: 24, y: -48, r: 5.4, ampX: 0.4, ampY: 0.4, freq: 2.0, phase: 0 });
+          Vec.poly(half, [[0, -34], [8, -24], [0, -14]], false, 8, { r: 4.4 });
+          Vec.cubic(half, 52, -62, 68, -12, 58, 66, 22, 92, 12, { r: 5.0 });
+          Vec.line(half, 12, 96, 32, 96, 3, { r: 4.6 });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        flamingo() {
+          const d = [];
+          Vec.cubic(d, -16, 12, -26, -48, -68, -98, -32, -116, 14, { r: 4.8, ampX: 1.8 });
+          Vec.cubic(d, -32, -116, -6, -122, 4, -98, -14, -84, 7, { r: 4.6 });
+          Vec.cubic(d, -22, 12, 26, -12, 76, 4, 88, 28, 12, { r: 5.2 });
+          Vec.cubic(d, -22, 12, 12, 46, 62, 46, 88, 28, 11, { r: 5.0 });
+          Vec.line(d, 26, 42, 26, 128, 9, { r: 4.4 });
+          Vec.line(d, 14, 128, 42, 128, 3, { r: 4.2 });
+          Vec.poly(d, [[42, 40], [66, 76], [34, 86]], false, 12, { r: 4.4, ampX: 1.8 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        bat() {
+          const half = [];
+          Vec.poly(half, [[0, -24], [14, -24], [22, -48], [30, -18]], false, 9, { r: 4.6 });
+          Vec.cubic(half, 30, -18, 34, 14, 24, 38, 0, 44, 7, { r: 4.8 });
+          const wingAnim = { type: "flap", hx: 26, hy: -14, swingAmp: 0.32, freq: 3.6, phase: 0 };
+          Vec.cubic(half, 26, -14, 76, -66, 126, -54, 144, -12, 13, { r: 4.8, anim: wingAnim });
+          Vec.quad(half, 144, -12, 112, 2, 98, 24, 6, { r: 4.4, anim: wingAnim });
+          Vec.quad(half, 98, 24, 72, 12, 58, 32, 5, { r: 4.4, anim: wingAnim });
+          Vec.quad(half, 58, 32, 38, 20, 24, 34, 4, { r: 4.4, anim: wingAnim });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        butterfly() {
+          const half = [];
+          Vec.line(half, 0, -54, 0, 62, 10, { r: 4.8 });
+          Vec.quad(half, 0, -54, 16, -84, 34, -94, 5, { r: 4.0, ampX: 2.0 });
+          const wingAnim = { type: "flap", hx: 0, hy: 0, swingAmp: 0.38, freq: 3.4, phase: 0 };
+          Vec.cubic(half, 0, -24, 58, -98, 134, -76, 116, -8, 16, { r: 4.8, anim: wingAnim });
+          Vec.quad(half, 116, -8, 66, 8, 0, 8, 8, { r: 4.4, anim: wingAnim });
+          Vec.cubic(half, 0, 8, 74, 6, 108, 68, 64, 92, 12, { r: 4.8, anim: wingAnim });
+          Vec.quad(half, 64, 92, 26, 82, 0, 44, 7, { r: 4.4, anim: wingAnim });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        bee() {
+          const half = [];
+          Vec.arc(half, 0, -56, 22, 18, -Math.PI * 0.5, Math.PI * 0.5, 6, { r: 4.8 });
+          Vec.quad(half, 12, -72, 24, -92, 34, -98, 4, { r: 4.0, ampX: 2.0 });
+          Vec.cubic(half, 22, -44, 48, -14, 46, 48, 0, 82, 11, { r: 5.0 });
+          Vec.line(half, 0, 82, 0, 98, 2, { r: 4.2 });
+          Vec.line(half, 0, -10, 36, -10, 4, { r: 4.2 });
+          Vec.line(half, 0, 16, 38, 16, 4, { r: 4.2 });
+          Vec.line(half, 0, 42, 28, 42, 3, { r: 4.2 });
+          Vec.cubic(half, 24, -24, 96, -64, 128, -12, 34, 10, 13, { r: 4.4, anim: { type: "flap", hx: 24, hy: -24, swingAmp: 0.35, freq: 9.0, phase: 0 } });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        spider() {
+          const half = [];
+          Vec.arc(half, 0, -24, 24, 22, -Math.PI * 0.5, Math.PI * 0.5, 6, { r: 4.8 });
+          Vec.arc(half, 0, 34, 38, 44, -Math.PI * 0.5, Math.PI * 0.5, 9, { r: 5.2 });
+          const legs = [
+            [[22, -28], [68, -76], [108, -42]],
+            [[24, -20], [84, -44], [122, -4]],
+            [[24, -12], [86, -8], [118, 38]],
+            [[20, -4], [74, 28], [98, 78]]
+          ];
+          legs.forEach((pts, idx) => {
+            Vec.poly(half, pts, false, 14, { r: 4.4, ampX: 2.0, ampY: 2.6, freq: 3.2, phase: idx * 0.65 });
+          });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        dolphin() {
+          const d = [];
+          Vec.cubic(d, -118, 22, -74, -64, 24, -66, 88, 12, 20, { r: 5.0, ampY: 3.0, freq: 2.4 });
+          Vec.cubic(d, -118, 22, -62, 12, 18, 14, 88, 12, 16, { r: 4.8, ampY: 3.0, freq: 2.4 });
+          Vec.poly(d, [[88, 12], [118, 20], [88, 28]], false, 9, { r: 4.6 });
+          Vec.poly(d, [[-118, 22], [-144, -4], [-132, 22], [-144, 46], [-118, 22]], false, 11, { r: 4.6, ampY: 3.5 });
+          Vec.poly(d, [[-22, -46], [-34, -84], [2, -48]], false, 11, { r: 4.6 });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        whale() {
+          const d = [];
+          Vec.cubic(d, -126, 16, -112, -56, 18, -58, 92, 14, 20, { r: 5.2, ampY: 2.2 });
+          Vec.cubic(d, -126, 16, -98, 66, 16, 64, 92, 14, 18, { r: 5.0, ampY: 2.2 });
+          Vec.poly(d, [[92, 14], [134, -24], [118, 14], [136, 44], [92, 14]], false, 11, { r: 4.6, ampY: 3.8, freq: 2.6 });
+          Vec.quad(d, -56, -42, -62, -88, -88, -108, 6, { r: 4.0, ampX: 2.4, ampY: 3.5, freq: 3.2 });
+          Vec.quad(d, -52, -42, -44, -88, -18, -106, 6, { r: 4.0, ampX: 2.4, ampY: 3.5, freq: 3.2, phase: 0.6 });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        shark() {
+          const d = [];
+          Vec.cubic(d, -122, 12, -62, -44, 34, -42, 108, 6, 18, { r: 5.0, ampY: 2.4 });
+          Vec.cubic(d, -122, 12, -54, 44, 36, 42, 108, 6, 17, { r: 4.8, ampY: 2.4 });
+          Vec.poly(d, [[-12, -32], [-28, -82], [18, -28]], false, 11, { r: 4.8 });
+          Vec.poly(d, [[-122, 12], [-148, -32], [-134, 12], [-146, 46], [-122, 12]], false, 11, { r: 4.6, ampY: 3.5 });
+          Vec.poly(d, [[14, 34], [-14, 68], [32, 32]], false, 10, { r: 4.4 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        octopus() {
+          const d = [];
+          Vec.cubic(d, -56, -12, -68, -96, 68, -96, 56, -12, 22, { r: 5.2, ampY: 2.2 });
+          Vec.arc(d, -22, -36, 9, 9, 0, TWO_PI, 5, { r: 4.2 });
+          Vec.arc(d, 22, -36, 9, 9, 0, TWO_PI, 5, { r: 4.2 });
+          for (let t = 0; t < 6; t++) {
+            const x0 = -45 + t * 18;
+            const spread = (t - 2.5) * 24;
+            Vec.cubic(d, x0, -6, x0 + spread * 0.4, 36, x0 + spread * 1.2, 74, x0 + spread * 0.8, 114, 8, {
+              r: 4.4,
+              rEnd: 3.6,
+              ampX: 4.5,
+              ampY: 2.5,
+              freq: 2.4,
+              phase: t * 0.8
+            });
+          }
+          return { viscosity: 0.11, dots: d };
+        },
+
+        jellyfish() {
+          const d = [];
+          Vec.cubic(d, -74, -14, -84, -106, 84, -106, 74, -14, 22, { r: 5.2, ampX: 2.8, ampY: 3.2, freq: 2.0 });
+          Vec.quad(d, -74, -14, 0, 6, 74, -14, 11, { r: 4.8, ampX: 2.0, ampY: 2.8 });
+          for (let t = 0; t < 6; t++) {
+            const x0 = -52 + t * 20.8;
+            Vec.cubic(d, x0, 2, x0 - 14, 44, x0 + 16, 84, x0 - 6, 126, 8, { r: 4.2, rEnd: 3.5, ampX: 5.0, ampY: 2.4, freq: 2.4, phase: t * 0.85 });
+          }
+          return { viscosity: 0.12, dots: d };
+        },
+
+        turtle() {
+          const d = [];
+          Vec.cubic(d, -76, 14, -72, -68, 72, -68, 76, 14, 20, { r: 5.2 });
+          Vec.line(d, -76, 14, 76, 14, 12, { r: 5.0 });
+          Vec.arc(d, 0, -24, 34, 26, Math.PI, TWO_PI, 9, { r: 4.2 });
+          Vec.cubic(d, -76, 10, -108, -8, -124, 6, -96, 22, 8, { r: 4.8, ampY: 2.0 });
+          Vec.cubic(d, -48, 18, -74, 52, -52, 72, -26, 24, 8, { r: 4.6, ampX: 3.0, ampY: 3.8, freq: 2.6 });
+          Vec.cubic(d, 38, 18, 68, 48, 54, 68, 22, 22, 8, { r: 4.6, ampX: 3.0, ampY: 3.8, freq: 2.6, phase: 0.9 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        crab() {
+          const half = [];
+          Vec.cubic(half, 0, -24, 58, -26, 84, 6, 72, 36, 11, { r: 5.2 });
+          Vec.quad(half, 72, 36, 38, 52, 0, 52, 7, { r: 5.0 });
+          Vec.line(half, 22, -24, 26, -46, 3, { r: 4.2 });
+          half.push({ x: 26, y: -52, r: 5.4, ampX: 1.0, ampY: 1.0, freq: 2.4, phase: 0 });
+          Vec.cubic(half, 54, -12, 92, -36, 98, -74, 72, -92, 8, { r: 4.8, ampX: 2.0, ampY: 2.2, freq: 2.6 });
+          Vec.cubic(half, 72, -92, 52, -74, 66, -54, 86, -62, 6, { r: 4.4, ampX: 2.0, ampY: 2.2, freq: 2.6 });
+          [[76, 12, 114, 16, 126, 44], [74, 24, 110, 36, 118, 66], [64, 36, 96, 54, 102, 82]].forEach(([x0, y0, x1, y1, x2, y2], i) => {
+            Vec.poly(half, [[x0, y0], [x1, y1], [x2, y2]], false, 13, { r: 4.4, ampX: 1.8, ampY: 2.4, freq: 3.4, phase: i * 0.7 });
+          });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        frog() {
+          const half = [];
+          Vec.arc(half, 34, -56, 18, 18, 0, TWO_PI, 8, { r: 4.6, ampY: 1.4 });
+          half.push({ x: 34, y: -56, r: 5.6, ampX: 0.5, ampY: 0.5, freq: 1.8, phase: 0 });
+          Vec.cubic(half, 0, -44, 56, -46, 78, -12, 62, 18, 10, { r: 5.0 });
+          Vec.quad(half, 0, -10, 28, -4, 48, -16, 5, { r: 4.2 });
+          Vec.cubic(half, 54, 16, 64, 52, 48, 84, 18, 88, 8, { r: 5.0 });
+          Vec.poly(half, [[58, 42], [96, 36], [84, 78], [108, 88]], false, 12, { r: 4.6, ampX: 2.0, ampY: 2.4 });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        snake() {
+          const d = [];
+          Vec.cubic(d, -108, 94, -124, 52, 124, 52, 104, 88, 18, { r: 5.2 });
+          Vec.cubic(d, 104, 88, 84, 118, -96, 118, -86, 62, 18, { r: 5.0 });
+          Vec.cubic(d, -86, 62, -74, 18, 76, 26, 62, -18, 16, { r: 4.8 });
+          Vec.cubic(d, 62, -18, 48, -56, -24, -46, -18, -96, 13, { r: 4.8, ampX: 2.8 });
+          Vec.poly(d, [[-18, -96], [-48, -92], [-56, -80], [-22, -74]], false, 10, { r: 4.8, ampX: 3.0 });
+          Vec.line(d, -56, -82, -78, -88, 3, { r: 3.8, ampX: 4.5, ampY: 2.5, freq: 4.5 });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        // --- MYTHICAL, FANTASY & CHARACTERS ---
+        dragon() {
+          const d = [];
+          Vec.cubic(d, -108, 76, -124, 18, -42, 4, -36, -54, 15, { r: 5.2, ampY: 2.2 });
+          Vec.cubic(d, -36, -54, -32, -98, -74, -118, -104, -92, 11, { r: 4.8 });
+          Vec.poly(d, [[-76, -112], [-54, -142], [-62, -106]], false, 11, { r: 4.4 });
+          Vec.poly(d, [[-104, -92], [-128, -86], [-102, -74]], false, 10, { r: 4.6 });
+          const wingAnim = { type: "flap", hx: -42, hy: -18, swingAmp: 0.34, freq: 3.2, phase: 0 };
+          Vec.cubic(d, -42, -18, -8, -108, 64, -124, 112, -72, 15, { r: 4.8, anim: wingAnim });
+          Vec.quad(d, 112, -72, 78, -56, 68, -28, 6, { r: 4.4, anim: wingAnim });
+          Vec.quad(d, 68, -28, 36, -34, 24, -8, 6, { r: 4.4, anim: wingAnim });
+          Vec.cubic(d, -108, 76, -42, 118, 44, 88, 124, 34, 18, { r: 5.0, rEnd: 3.5, ampX: 3.0, ampY: 3.8, freq: 2.8 });
+          for (let f = 0; f < 8; f++) {
+            d.push({ x: -132 - f * 8, y: -80 + (f % 3 - 1) * 8, r: 4.8, ampX: 0, ampY: 0, freq: 2.0, phase: f, anim: { type: "flow", x0: -128, y0: -80, dx: -56, dy: -12 + (f % 3) * 12, flowSpeed: 1.4, flowPhase: f / 8, grow: 0.4 } });
+          }
+          return { viscosity: 0.10, dots: d };
+        },
+
+        dinosaur() {
+          const d = [];
+          Vec.poly(d, [[-54, -74], [-108, -74], [-104, -52], [-68, -52], [-102, -44], [-96, -32], [-56, -34]], false, 11, { r: 4.8 });
+          Vec.cubic(d, -56, -34, -44, 12, -14, 34, 46, 26, 12, { r: 5.0 });
+          Vec.cubic(d, 46, 26, 86, 28, 118, 42, 134, 56, 9, { r: 4.6, ampY: 2.5 });
+          Vec.cubic(d, 134, 56, 92, 62, 54, 62, 28, 56, 9, { r: 4.6 });
+          Vec.poly(d, [[-58, -14], [-82, -12], [-76, -4]], false, 9, { r: 4.0 });
+          Vec.line(d, -14, 46, -18, 112, 7, { r: 4.8 });
+          Vec.line(d, -28, 112, -6, 112, 3, { r: 4.6 });
+          Vec.line(d, 18, 52, 24, 112, 7, { r: 4.8 });
+          Vec.line(d, 14, 112, 36, 112, 3, { r: 4.6 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        ghost() {
+          const d = [];
+          Vec.cubic(d, -74, 84, -78, -112, 78, -112, 74, 84, 38, { r: 5.2, ampX: 2.0, ampY: 2.2 });
+          Vec.quad(d, -74, 84, -54, 114, -36, 86, 5, { r: 4.8, ampY: 3.0 });
+          Vec.quad(d, -36, 86, -18, 62, 0, 88, 5, { r: 4.8, ampY: 3.0 });
+          Vec.quad(d, 0, 88, 18, 114, 36, 86, 5, { r: 4.8, ampY: 3.0 });
+          Vec.quad(d, 36, 86, 54, 62, 74, 84, 5, { r: 4.8, ampY: 3.0 });
+          Vec.arc(d, -26, -24, 11, 14, 0, TWO_PI, 7, { r: 4.4 });
+          Vec.arc(d, 26, -24, 11, 14, 0, TWO_PI, 7, { r: 4.4 });
+          return { viscosity: 0.11, dots: d };
+        },
+
+        robot() {
+          const half = [];
+          Vec.line(half, 0, -96, 0, -124, 3, { r: 4.4 });
+          half.push({ x: 0, y: -132, r: 6.4, ampX: 1.6, ampY: 1.6, freq: 3.5, phase: 0 });
+          Vec.poly(half, [[0, -96], [54, -96], [54, -32], [0, -32]], false, 12, { r: 4.8 });
+          Vec.arc(half, 26, -68, 12, 12, 0, TWO_PI, 6, { r: 4.2 });
+          Vec.poly(half, [[0, -24], [64, -24], [64, 62], [0, 62]], false, 13, { r: 5.0 });
+          Vec.line(half, 64, -12, 96, 36, 6, { r: 4.6, ampY: 3.0 });
+          Vec.line(half, 28, 62, 28, 114, 6, { r: 4.8 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        wizard() {
+          const d = [];
+          Vec.poly(d, [[-76, -42], [76, -42], [28, -54], [38, -134], [-14, -104], [-34, -54]], false, 12, { r: 4.8 });
+          Vec.cubic(d, -26, -34, -36, 12, -16, 48, 0, 62, 9, { r: 4.6, ampX: 1.8 });
+          Vec.cubic(d, 26, -34, 36, 12, 16, 48, 0, 62, 8, { r: 4.6, ampX: 1.8 });
+          Vec.cubic(d, -34, 14, -54, 62, -62, 108, -68, 126, 9, { r: 4.8 });
+          Vec.cubic(d, 34, 14, 54, 62, 62, 108, 68, 126, 9, { r: 4.8 });
+          Vec.line(d, -68, 126, 68, 126, 10, { r: 4.8 });
+          Vec.line(d, 78, -68, 86, 126, 13, { r: 4.6 });
+          d.push({ x: 78, y: -82, r: 7.5, ampX: 1.5, ampY: 1.5, freq: 3.2, phase: 0 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        // --- MUSICAL INSTRUMENTS ---
+        guitar() {
+          const half = [];
+          Vec.line(half, 7, -126, 7, -14, 11, { r: 4.4 });
+          Vec.poly(half, [[0, -144], [14, -144], [12, -122], [0, -122]], false, 9, { r: 4.6 });
+          Vec.cubic(half, 7, -14, 48, -18, 54, 16, 36, 36, 9, { r: 5.0 });
+          Vec.cubic(half, 36, 36, 68, 54, 72, 114, 0, 118, 14, { r: 5.2 });
+          Vec.arc(half, 0, 38, 17, 17, -Math.PI * 0.5, Math.PI * 0.5, 6, { r: 4.0 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        piano() {
+          const d = [];
+          // Grand piano silhouette with open lid & keys
+          Vec.poly(d, [[-108, 42], [-108, -6], [96, -6], [96, 42]], true, 12, { r: 4.8 });
+          Vec.cubic(d, -108, -6, -96, -78, 12, -98, 96, -6, 20, { r: 4.8 });
+          Vec.line(d, 42, -52, 74, -6, 5, { r: 4.2 });
+          Vec.line(d, -96, 42, -96, 108, 7, { r: 4.8 });
+          Vec.line(d, 82, 42, 82, 108, 7, { r: 4.8 });
+          Vec.line(d, -8, 42, -8, 98, 6, { r: 4.4 });
+          for (let k = -92; k <= 84; k += 16) {
+            Vec.line(d, k, 18, k, 40, 3, { r: 3.6 });
+          }
+          return { viscosity: 0.08, dots: d };
+        },
+
+        // --- FOOD & DRINK ---
+        pizza() {
+          const d = [];
+          Vec.arc(d, 0, 96, 178, 178, -Math.PI * 0.72, -Math.PI * 0.28, 16, { r: 5.4 });
+          Vec.arc(d, 0, 96, 160, 160, -Math.PI * 0.71, -Math.PI * 0.29, 14, { r: 4.6 });
+          Vec.line(d, -104, -46, 0, 116, 14, { r: 5.0 });
+          Vec.line(d, 104, -46, 0, 116, 14, { r: 5.0 });
+          [[-24, -36], [26, -32], [0, 6], [-22, 38], [18, 48], [0, 82]].forEach(([px, py], i) => {
+            Vec.arc(d, px, py, 12, 12, 0, TWO_PI, 5, { r: 4.0, ampX: 0.8, ampY: 0.8, phase: i * 0.6 });
+          });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        burger() {
+          const d = [];
+          Vec.cubic(d, -98, -22, -96, -88, 96, -88, 98, -22, 22, { r: 5.2 });
+          Vec.line(d, -98, -22, 98, -22, 13, { r: 5.0 });
+          [[-36, -54], [0, -62], [36, -54], [-18, -40], [20, -40]].forEach(([sx, sy]) => {
+            d.push({ x: sx, y: sy, r: 3.8, ampX: 0.5, ampY: 0.5, freq: 1.8, phase: sx });
+          });
+          for (let i = 0; i < 15; i++) {
+            const x = -106 + (i / 14) * 212;
+            d.push({ x, y: 2 + Math.sin(i * 1.4) * 7, r: 4.6, ampX: 1.2, ampY: 1.5, freq: 2.4, phase: i * 0.4 });
+          }
+          Vec.line(d, -102, 26, 102, 26, 14, { r: 5.6 });
+          Vec.cubic(d, -94, 48, -92, 82, 92, 82, 94, 48, 18, { r: 5.2 });
+          Vec.line(d, -94, 48, 94, 48, 12, { r: 4.8 });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        ice_cream() {
+          const d = [];
+          Vec.poly(d, [[-56, -8], [0, 134], [56, -8]], false, 12, { r: 4.8 });
+          Vec.line(d, -34, 42, 26, 68, 5, { r: 4.0 });
+          Vec.line(d, 34, 42, -26, 68, 5, { r: 4.0 });
+          Vec.arc(d, 0, -14, 62, 46, Math.PI * 0.92, Math.PI * 2.08, 18, { r: 5.2 });
+          Vec.arc(d, 0, -64, 48, 44, Math.PI * 0.85, Math.PI * 2.15, 16, { r: 5.0 });
+          d.push({ x: 0, y: -116, r: 7.0, ampX: 1.0, ampY: 1.2, freq: 2.2, phase: 0 });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        donut() {
+          const d = [];
+          Vec.arc(d, 0, 0, 114, 114, 0, TWO_PI, 36, { r: 5.4 });
+          Vec.arc(d, 0, 0, 44, 44, 0, TWO_PI, 16, { r: 5.0 });
+          for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * TWO_PI;
+            const rad = 82 + Math.sin(a * 6) * 12;
+            d.push({ x: Math.cos(a) * rad, y: Math.sin(a) * rad, r: 4.2, ampX: 1.0, ampY: 1.0, freq: 2.0, phase: a });
+          }
+          return { viscosity: 0.10, dots: d };
+        },
+
+        cake() {
+          const d = [];
+          Vec.poly(d, [[-98, 96], [-98, 34], [98, 34], [98, 96]], true, 13, { r: 5.0 });
+          Vec.poly(d, [[-68, 34], [-68, -22], [68, -22], [68, 34]], true, 12, { r: 4.8 });
+          for (const cx of [-36, 0, 36]) {
+            Vec.line(d, cx, -24, cx, -58, 4, { r: 4.2 });
+            d.push({ x: cx, y: -72, r: 5.4, ampX: 2.0, ampY: 3.5, freq: 4.4, phase: cx });
+          }
+          return { viscosity: 0.09, dots: d };
+        },
+
+        coffee() {
+          const d = [];
+          Vec.poly(d, [[-64, -22], [54, -22], [46, 78], [-56, 78]], true, 12, { r: 5.0 });
+          Vec.cubic(d, 54, -6, 98, -10, 98, 56, 48, 56, 11, { r: 4.8 });
+          Vec.line(d, -84, 88, 74, 88, 11, { r: 4.8 });
+          for (let s = 0; s < 3; s++) {
+            const sx = -28 + s * 24;
+            Vec.cubic(d, sx, -38, sx - 14, -62, sx + 14, -86, sx, -112, 7, { r: 4.0, ampX: 3.5, ampY: 3.0, freq: 2.8, phase: s * 1.1 });
+          }
+          return { viscosity: 0.09, dots: d };
+        },
+
+        apple() {
+          const half = [];
+          Vec.quad(half, 0, -68, 6, -96, 18, -112, 4, { r: 4.4 });
+          Vec.cubic(half, 6, -92, 34, -108, 62, -96, 68, -78, 6, { r: 4.2, ampY: 1.6 });
+          Vec.quad(half, 68, -78, 36, -74, 6, -92, 5, { r: 4.2, ampY: 1.6 });
+          Vec.cubic(half, 0, -64, 48, -88, 108, -56, 102, 12, 14, { r: 5.2 });
+          Vec.cubic(half, 102, 12, 96, 76, 46, 106, 0, 88, 13, { r: 5.2 });
+          return { viscosity: 0.10, dots: Vec.mirrorX(half, true) };
+        },
+
+        banana() {
+          const d = [];
+          Vec.cubic(d, -96, -54, -76, 58, 34, 96, 114, 18, 22, { r: 5.4 });
+          Vec.cubic(d, -96, -54, -46, 22, 36, 46, 114, 18, 18, { r: 5.0 });
+          Vec.cubic(d, -84, -36, -54, 38, 32, 68, 102, 18, 15, { r: 4.2 });
+          Vec.line(d, -96, -54, -108, -74, 3, { r: 4.6 });
+          Vec.line(d, 114, 18, 126, 8, 2, { r: 4.6 });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        strawberry() {
+          const half = [];
+          Vec.poly(half, [[0, -68], [26, -86], [42, -62], [68, -68], [52, -46]], false, 11, { r: 4.6 });
+          Vec.line(half, 0, -68, 0, -96, 3, { r: 4.4 });
+          Vec.cubic(half, 52, -46, 88, -16, 68, 58, 0, 106, 15, { r: 5.2 });
+          [[20, -22], [38, -6], [16, 14], [32, 34], [14, 58]].forEach(([sx, sy], i) => {
+            half.push({ x: sx, y: sy, r: 3.8, ampX: 0.6, ampY: 0.6, freq: 2.0, phase: i });
+          });
+          return { viscosity: 0.10, dots: Vec.mirrorX(half, true) };
+        },
+
+        // --- NATURE, WEATHER & LANDMARKS ---
+        tree() {
+          const d = [];
+          Vec.line(d, -12, 122, -8, 22, 10, { r: 5.2 });
+          Vec.line(d, 12, 122, 8, 22, 10, { r: 5.2 });
+          Vec.line(d, -42, 122, 42, 122, 6, { r: 4.6 });
+          Vec.cubic(d, -86, 26, -116, -12, -84, -68, -44, -66, 11, { r: 5.2, ampX: 1.8 });
+          Vec.cubic(d, -44, -66, -34, -118, 34, -118, 44, -66, 12, { r: 5.4, ampX: 1.8 });
+          Vec.cubic(d, 44, -66, 84, -68, 116, -12, 86, 26, 11, { r: 5.2, ampX: 1.8 });
+          Vec.line(d, -86, 26, 86, 26, 12, { r: 4.8 });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        palm_tree() {
+          const d = [];
+          Vec.cubic(d, -16, 124, -28, 54, -4, -14, 14, -64, 14, { r: 5.2, ampX: 1.4 });
+          Vec.cubic(d, 12, 124, -4, 54, 14, -14, 26, -64, 14, { r: 5.2, ampX: 1.4 });
+          const fronds = [
+            [18, -64, -36, -108, -94, -74],
+            [18, -64, -44, -68, -96, -24],
+            [18, -64, 14, -124, 62, -112],
+            [18, -64, 74, -104, 118, -64],
+            [18, -64, 76, -62, 112, -16]
+          ];
+          fronds.forEach(([x0, y0, cx, cy, x1, y1], idx) => {
+            Vec.quad(d, x0, y0, cx, cy, x1, y1, 9, { r: 4.4, rEnd: 3.6, ampX: 3.5, ampY: 3.0, freq: 2.2, phase: idx * 0.7 });
+          });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        cactus() {
+          const d = [];
+          Vec.cubic(d, -22, 118, -22, 34, -22, -54, -22, -96, 15, { r: 5.2 });
+          Vec.arc(d, 0, -96, 22, 22, Math.PI, TWO_PI, 8, { r: 5.0 });
+          Vec.cubic(d, 22, -96, 22, -54, 22, 34, 22, 118, 15, { r: 5.2 });
+          Vec.line(d, -48, 118, 48, 118, 7, { r: 4.8 });
+          Vec.cubic(d, -22, 18, -76, 18, -76, -12, -76, -44, 11, { r: 4.8 });
+          Vec.cubic(d, 22, -4, 76, -4, 76, -34, 76, -64, 11, { r: 4.8 });
+          d.push({ x: 0, y: -124, r: 6.2, ampX: 1.2, ampY: 1.2, freq: 2.4, phase: 0 });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        rose() {
+          const d = [];
+          Vec.cubic(d, 0, 12, -8, 56, 8, 96, 0, 134, 11, { r: 4.6 });
+          Vec.cubic(d, 0, 74, 34, 54, 58, 62, 64, 78, 6, { r: 4.4 });
+          Vec.quad(d, 64, 78, 32, 88, 0, 74, 5, { r: 4.4 });
+          for (let i = 0; i < 52; i++) {
+            const u = i / 51;
+            const a = u * Math.PI * 7.5;
+            const rad = 8 + u * 54 * (0.82 + 0.18 * Math.cos(3 * a));
+            d.push({ x: Math.cos(a) * rad, y: -44 + Math.sin(a) * rad * 0.9, r: 4.4 + u * 1.1, ampX: 1.2, ampY: 1.2, freq: 2.0, phase: a });
+          }
+          return { viscosity: 0.10, dots: d };
+        },
+
+        mushroom() {
+          const half = [];
+          Vec.cubic(half, 0, -96, 78, -96, 116, -34, 104, 6, 16, { r: 5.2 });
+          Vec.quad(half, 104, 6, 54, 16, 0, 16, 9, { r: 4.8 });
+          Vec.cubic(half, 26, 16, 30, 58, 38, 96, 28, 116, 9, { r: 5.0 });
+          Vec.line(half, 0, 116, 28, 116, 3, { r: 4.8 });
+          Vec.arc(half, 48, -44, 14, 14, 0, TWO_PI, 6, { r: 4.0 });
+          return { viscosity: 0.10, dots: Vec.mirrorX(half, true) };
+        },
+
+        sun() {
+          const d = [];
+          Vec.arc(d, 0, 0, 56, 56, 0, TWO_PI, 26, { r: 5.2 });
+          const rays = 12;
+          for (let i = 0; i < rays; i++) {
+            const a = (i / rays) * TWO_PI;
+            const r1 = 72;
+            const r2 = i % 2 === 0 ? 124 : 104;
+            Vec.line(d, Math.cos(a) * r1, Math.sin(a) * r1, Math.cos(a) * r2, Math.sin(a) * r2, 4, {
+              r: 4.4,
+              ampX: 0,
+              ampY: 0,
+              anim: { type: "orbit", cx: 0, cy: 0, omega: 0.45, phase: 0 }
+            });
+          }
+          return { viscosity: 0.09, dots: d };
+        },
+
+        moon() {
+          const d = [];
+          Vec.cubic(d, 26, -118, -74, -104, -74, 104, 26, 118, 26, { r: 5.2 });
+          Vec.cubic(d, 26, -118, -28, -76, -28, 76, 26, 118, 22, { r: 4.8 });
+          [[68, -68], [94, -22], [62, 34], [88, 76]].forEach(([sx, sy], idx) => {
+            d.push({ x: sx, y: sy, r: 4.4, ampX: 1.2, ampY: 1.2, freq: 3.2, phase: idx * 1.3 });
+          });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        cloud() {
+          const d = [];
+          Vec.line(d, -84, 34, 84, 34, 13, { r: 5.2 });
+          Vec.cubic(d, -84, 34, -116, 30, -114, -24, -64, -28, 11, { r: 5.2 });
+          Vec.cubic(d, -64, -28, -58, -82, 16, -86, 32, -38, 12, { r: 5.4 });
+          Vec.cubic(d, 32, -38, 86, -46, 112, 16, 84, 34, 11, { r: 5.2 });
+          for (let r = 0; r < 5; r++) {
+            const rx = -56 + r * 28;
+            d.push({ x: rx, y: 66, r: 4.0, ampX: 0, ampY: 0, freq: 2.0, phase: r, anim: { type: "flow", x0: rx, y0: 44, dx: -10, dy: 68, flowSpeed: 1.25, flowPhase: r / 5 } });
+          }
+          return { viscosity: 0.11, dots: d };
+        },
+
+        rainbow() {
+          const d = [];
+          [126, 102, 78, 54].forEach((rad, band) => {
+            Vec.arc(d, 0, 56, rad, rad, Math.PI, TWO_PI, 26 - band * 4, { r: 4.8 - band * 0.2, ampX: 1.1, ampY: 2.0, freq: 2.2, phase: band * 0.6 });
+          });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        lightning() {
+          const d = [];
+          Vec.poly(d, [[24, -134], [-58, -6], [6, -6], [-34, 134], [64, -16], [-4, -16], [24, -134]], true, 12, { r: 5.0, ampX: 2.6, ampY: 1.8, freq: 4.2 });
+          return { viscosity: 0.08, dots: d };
+        },
+
+        snowflake() {
+          const d = [];
+          for (let b = 0; b < 6; b++) {
+            const a = (b / 6) * TWO_PI;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            Vec.line(d, 0, 0, ca * 118, sa * 118, 9, { r: 4.6 });
+            for (const rOff of [52, 86]) {
+              const bx = ca * rOff, by = sa * rOff;
+              const p1 = rotate(26, -22, a);
+              const p2 = rotate(26, 22, a);
+              d.push({ x: bx + p1.x, y: by + p1.y, r: 4.0, ampX: 0.6, ampY: 0.6, freq: 2.0, phase: b });
+              d.push({ x: bx + p2.x, y: by + p2.y, r: 4.0, ampX: 0.6, ampY: 0.6, freq: 2.0, phase: b });
+            }
+          }
+          return { viscosity: 0.08, dots: d };
+        },
+
+        mountain() {
+          const d = [];
+          Vec.poly(d, [[-136, 94], [-44, -84], [24, 42]], false, 12, { r: 5.0 });
+          Vec.poly(d, [[-16, 16], [46, -104], [136, 94]], false, 12, { r: 5.0 });
+          Vec.line(d, -136, 94, 136, 94, 16, { r: 4.8 });
+          Vec.poly(d, [[-64, -44], [-44, -32], [-24, -44]], false, 9, { r: 4.2 });
+          Vec.poly(d, [[24, -60], [46, -46], [68, -60]], false, 9, { r: 4.2 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        volcano() {
+          const d = [];
+          Vec.cubic(d, -138, 104, -76, 56, -46, -12, -28, -34, 14, { r: 5.2 });
+          Vec.cubic(d, 138, 104, 76, 56, 46, -12, 28, -34, 14, { r: 5.2 });
+          Vec.line(d, -28, -34, 28, -34, 5, { r: 4.8 });
+          Vec.line(d, -138, 104, 138, 104, 16, { r: 5.0 });
+          for (let i = 0; i < 20; i++) {
+            const side = i % 2 === 0 ? -1 : 1;
+            const t = (i % 10) / 9;
+            d.push({ x: side * (t * 68), y: -38 - Math.sin(t * Math.PI * 0.75) * 84 + t * 32, r: 4.6 - t * 1.2, ampX: 3.8, ampY: 5.0, freq: 3.8, phase: i * 0.55 });
+          }
+          return { viscosity: 0.11, dots: d };
+        },
+
+        tornado() {
+          const d = [];
+          for (let i = 0; i < 82; i++) {
+            const t = i / 81;
+            const y = 122 - t * 236;
+            const rad = 10 + Math.pow(t, 1.35) * 114;
+            const a = t * TWO_PI * 7;
+            d.push({ x: Math.cos(a) * rad + Math.sin(t * 5) * 12, y, r: 3.8 + t * 1.8, ampX: 4.0 + t * 3.5, ampY: 1.4, freq: 4.2, phase: a });
+          }
+          return { viscosity: 0.11, dots: d };
+        },
+
+        wave() {
+          const d = [];
+          Vec.cubic(d, -138, 64, -74, 54, -46, -86, 36, -88, 18, { r: 5.2, ampX: 3.0, ampY: 2.8 });
+          Vec.cubic(d, 36, -88, 84, -88, 94, -36, 56, -24, 12, { r: 5.0, ampX: 3.8, ampY: 3.4, freq: 2.8 });
+          Vec.cubic(d, 56, -24, 24, -18, 22, 46, 138, 64, 16, { r: 5.2, ampX: 3.0, ampY: 2.8 });
+          Vec.line(d, -138, 84, 138, 84, 16, { r: 4.8, ampY: 2.2 });
+          return { viscosity: 0.11, dots: d };
+        },
+
+        campfire() {
+          const d = [];
+          Vec.line(d, -86, 98, 86, 64, 13, { r: 5.2 });
+          Vec.line(d, -86, 64, 86, 98, 13, { r: 5.2 });
+          Vec.cubic(d, 0, 62, -68, 52, -62, -16, -24, -46, 10, { r: 5.0, ampX: 3.2, ampY: 3.8, freq: 3.8 });
+          Vec.cubic(d, -24, -46, -8, -74, -14, -104, 0, -124, 8, { r: 4.8, ampX: 3.8, ampY: 4.2, freq: 4.2 });
+          Vec.cubic(d, 0, -124, 16, -98, 12, -68, 28, -42, 8, { r: 4.8, ampX: 3.8, ampY: 4.2, freq: 4.2 });
+          Vec.cubic(d, 28, -42, 64, -12, 68, 52, 0, 62, 10, { r: 5.0, ampX: 3.2, ampY: 3.8, freq: 3.8 });
+          for (let s = 0; s < 7; s++) {
+            d.push({ x: ((s % 3) - 1) * 28, y: -70 - s * 10, r: 4.0, ampX: 0, ampY: 0, freq: 2.0, phase: s, anim: { type: "flow", x0: ((s % 3) - 1) * 24, y0: -50, dx: ((s % 3) - 1) * 18, dy: -85, flowSpeed: 1.15, flowPhase: s / 7, wobbleFreq: 2, wobbleAmpX: 6 } });
+          }
+          return { viscosity: 0.12, dots: d };
+        },
+
+        eiffel() {
+          const half = [];
+          Vec.line(half, 0, -142, 0, -112, 4, { r: 4.6 });
+          Vec.cubic(half, 6, -112, 14, -36, 36, 44, 86, 122, 20, { r: 4.8 });
+          Vec.cubic(half, 0, 82, 24, 82, 42, 98, 48, 122, 8, { r: 4.6 });
+          Vec.line(half, 0, -48, 24, -48, 3, { r: 4.4 });
+          Vec.line(half, 0, 26, 44, 26, 5, { r: 4.6 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        statue_of_liberty() {
+          const d = [];
+          // Raised torch arm & flame
+          Vec.line(d, 22, -24, 54, -92, 8, { r: 4.6 });
+          Vec.poly(d, [[46, -92], [62, -92], [58, -78], [50, -78]], true, 7, { r: 4.2 });
+          d.push({ x: 54, y: -106, r: 6.4, ampX: 1.8, ampY: 2.8, freq: 4.2, phase: 0 });
+          // Crown spikes & head
+          for (let s = -3; s <= 3; s++) {
+            const a = -Math.PI * 0.5 + s * 0.32;
+            Vec.line(d, -10 + Math.cos(a) * 16, -54 + Math.sin(a) * 16, -10 + Math.cos(a) * 32, -54 + Math.sin(a) * 32, 2, { r: 3.8 });
+          }
+          Vec.arc(d, -10, -52, 16, 18, 0, TWO_PI, 10, { r: 4.6 });
+          // Draped robe & tablet
+          Vec.cubic(d, -26, -32, -44, 18, -48, 74, -52, 118, 16, { r: 4.8 });
+          Vec.cubic(d, 16, -30, 32, 18, 36, 74, 40, 118, 16, { r: 4.8 });
+          Vec.line(d, -52, 118, 40, 118, 9, { r: 4.8 });
+          Vec.line(d, -18, -10, -12, 104, 11, { r: 4.0 });
+          Vec.line(d, 4, -8, 10, 104, 11, { r: 4.0 });
+          Vec.poly(d, [[-44, -14], [-22, -18], [-20, 16], [-42, 20]], true, 8, { r: 4.2 });
+          return { viscosity: 0.08, dots: d };
+        },
+
+        castle() {
+          const half = [];
+          Vec.poly(half, [[0, 96], [96, 96], [96, -36], [76, -36], [76, -18], [56, -18], [56, -36], [36, -36], [36, 4], [0, 4]], false, 11, { r: 4.8 });
+          Vec.poly(half, [[56, -36], [76, -74], [96, -36]], false, 10, { r: 4.6 });
+          Vec.arc(half, 0, 96, 26, 44, Math.PI, Math.PI * 1.5, 7, { r: 4.4 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        house() {
+          const half = [];
+          Vec.poly(half, [[0, -104], [108, -18], [86, -18], [86, 98], [0, 98]], false, 13, { r: 5.0 });
+          Vec.poly(half, [[0, 32], [24, 32], [24, 98]], false, 11, { r: 4.4 });
+          Vec.poly(half, [[44, 14], [70, 14], [70, 42], [44, 42]], true, 10, { r: 4.2 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        pyramid() {
+          const d = [];
+          Vec.poly(d, [[-124, 84], [-14, -96], [56, 98], [-124, 84]], false, 13, { r: 5.0 });
+          Vec.poly(d, [[-14, -96], [126, 68], [56, 98]], false, 13, { r: 4.8 });
+          Vec.line(d, -68, -6, 18, -2, 7, { r: 4.0 });
+          Vec.line(d, -96, 40, 38, 48, 10, { r: 4.0 });
+          return { viscosity: 0.08, dots: d };
+        },
+
+        lighthouse() {
+          const half = [];
+          Vec.poly(half, [[48, 114], [26, -46], [36, -46], [36, -56], [22, -56], [22, -84], [0, -108]], false, 12, { r: 4.8 });
+          Vec.line(half, 0, 114, 68, 114, 6, { r: 4.8 });
+          Vec.line(half, 34, -72, 124, -94, 6, { r: 4.0, ampX: 2.0, ampY: 2.6, freq: 2.8 });
+          Vec.line(half, 34, -68, 124, -44, 6, { r: 4.0, ampX: 2.0, ampY: 2.6, freq: 2.8 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        ferris_wheel() {
+          const d = [];
+          const rimAnim = { type: "orbit", cx: 0, cy: -16, omega: 0.65 };
+          Vec.arc(d, 0, -16, 94, 94, 0, TWO_PI, 32, { r: 4.8, anim: rimAnim });
+          for (let s = 0; s < 8; s++) {
+            const a = (s / 8) * TWO_PI;
+            const gx = Math.cos(a) * 94;
+            const gy = -16 + Math.sin(a) * 94;
+            Vec.line(d, 0, -16, gx, gy, 4, { r: 4.0, anim: rimAnim });
+            const cabinAnim = { type: "orbit", cx: 0, cy: -16, omega: 0.65, keepUpright: true, gx, gy };
+            d.push({ x: gx - 6, y: gy + 10, r: 4.4, ampX: 0, ampY: 0, freq: 2.0, phase: s, anim: cabinAnim });
+            d.push({ x: gx + 6, y: gy + 10, r: 4.4, ampX: 0, ampY: 0, freq: 2.0, phase: s, anim: cabinAnim });
+          }
+          Vec.line(d, 0, -16, -64, 122, 9, { r: 4.8 });
+          Vec.line(d, 0, -16, 64, 122, 9, { r: 4.8 });
+          Vec.line(d, -84, 122, 84, 122, 9, { r: 4.8 });
+          return { viscosity: 0.08, skipAutoScale: true, motionMod: { articulated: true }, dots: d };
+        },
+
+        windmill() {
+          const half = [];
+          Vec.poly(half, [[0, -54], [24, -36], [42, 114], [0, 114]], false, 13, { r: 4.8 });
+          const d = Vec.mirrorX(half, true);
+          const bladeAnim = { type: "orbit", cx: 0, cy: -34, omega: 1.6 };
+          for (let b = 0; b < 4; b++) {
+            const a = (b / 4) * TWO_PI + 0.35;
+            Vec.line(d, 0, -34, Math.cos(a) * 102, -34 + Math.sin(a) * 102, 8, { r: 4.6, anim: bladeAnim });
+          }
+          d.push({ x: 0, y: -34, r: 7.0, ampX: 0, ampY: 0, freq: 2.0, phase: 0 });
+          return { viscosity: 0.08, skipAutoScale: true, motionMod: { articulated: true }, dots: d };
+        },
+
+        // --- OBJECTS, SPORTS & SYMBOLS ---
+        bouncing_ball() {
+          const d = [];
+          const radius = 44;
+          const cy0 = 60;
+          const groundY = 108;
+          const ballAnim = { type: "bounceBall", cx: 0, cy0, groundY, radius, bounceH: 158, freq: 1.38 };
+          for (let i = 0; i < 28; i++) {
+            const a = (i / 28) * TWO_PI;
+            d.push({ x: Math.cos(a) * radius, y: cy0 + Math.sin(a) * radius, r: 5.0, ampX: 0.2, ampY: 0.2, freq: 2.0, phase: a, anim: { ...ballAnim } });
+          }
+          for (let i = 0; i < 10; i++) {
+            const a = -0.85 + (i / 9) * 1.7;
+            d.push({ x: Math.sin(a) * 24, y: cy0 - Math.cos(a) * 38, r: 4.2, ampX: 0.2, ampY: 0.2, freq: 2.0, phase: i * 0.3, anim: { ...ballAnim } });
+          }
+          for (let i = 0; i < 17; i++) {
+            const gx = -128 + (i / 16) * 256;
+            d.push({ x: gx, y: groundY + 4, r: 4.4, ampX: 0, ampY: 0, freq: 2.0, phase: i * 0.2, anim: { type: "bounceGround", cx: 0, freq: 1.38 } });
+          }
+          return { viscosity: 0.10, skipAutoScale: true, motionMod: { articulated: true }, dots: d };
+        },
+
+        bouncing_basketball() {
+          const d = [];
+          const radius = 46;
+          const cy0 = 58;
+          const groundY = 108;
+          const ballAnim = { type: "bounceBall", cx: 0, cy0, groundY, radius, bounceH: 154, freq: 1.45 };
+          for (let i = 0; i < 28; i++) {
+            const a = (i / 28) * TWO_PI;
+            d.push({ x: Math.cos(a) * radius, y: cy0 + Math.sin(a) * radius, r: 5.0, ampX: 0.2, ampY: 0.2, freq: 2.0, phase: a, anim: { ...ballAnim } });
+          }
+          for (let i = 0; i < 9; i++) {
+            const t = -1 + (i / 8) * 2;
+            d.push({ x: t * radius, y: cy0, r: 4.0, ampX: 0.2, ampY: 0.2, freq: 2.0, phase: i, anim: { ...ballAnim } });
+            d.push({ x: 0, y: cy0 + t * radius, r: 4.0, ampX: 0.2, ampY: 0.2, freq: 2.0, phase: i, anim: { ...ballAnim } });
+          }
+          for (let i = 0; i < 17; i++) {
+            const gx = -128 + (i / 16) * 256;
+            d.push({ x: gx, y: groundY + 4, r: 4.4, ampX: 0, ampY: 0, freq: 2.0, phase: i * 0.2, anim: { type: "bounceGround", cx: 0, freq: 1.45 } });
+          }
+          return { viscosity: 0.09, skipAutoScale: true, motionMod: { articulated: true }, dots: d };
+        },
+
+        gears() {
+          const d = [];
+          const buildGear = (cx, cy, rIn, rOut, teeth, omega, phase0) => {
+            const gearAnim = { type: "orbit", cx, cy, omega, phase: phase0 };
+            for (let t = 0; t < teeth; t++) {
+              const a0 = (t / teeth) * TWO_PI;
+              const a1 = a0 + (TWO_PI / teeth) * 0.25;
+              const a2 = a0 + (TWO_PI / teeth) * 0.5;
+              const a3 = a0 + (TWO_PI / teeth) * 0.75;
+              const pts = [
+                [cx + Math.cos(a0) * rIn, cy + Math.sin(a0) * rIn],
+                [cx + Math.cos(a1) * rOut, cy + Math.sin(a1) * rOut],
+                [cx + Math.cos(a2) * rOut, cy + Math.sin(a2) * rOut],
+                [cx + Math.cos(a3) * rIn, cy + Math.sin(a3) * rIn]
+              ];
+              for (const [px, py] of pts) {
+                d.push({ x: px, y: py, r: 4.4, ampX: 0, ampY: 0, freq: 2.0, phase: a0, anim: { ...gearAnim } });
+              }
+            }
+            for (let i = 0; i < 10; i++) {
+              const a = (i / 10) * TWO_PI;
+              d.push({ x: cx + Math.cos(a) * (rIn * 0.45), y: cy + Math.sin(a) * (rIn * 0.45), r: 4.0, ampX: 0, ampY: 0, freq: 2.0, phase: a, anim: { ...gearAnim } });
+            }
+            d.push({ x: cx, y: cy, r: 6.4, ampX: 0, ampY: 0, freq: 2.0, phase: 0 });
+          };
+          buildGear(-46, -12, 54, 72, 10, 1.5, 0);
+          buildGear(56, 26, 32, 46, 6, -2.5, Math.PI / 6);
+          return { viscosity: 0.08, skipAutoScale: true, motionMod: { articulated: true }, dots: d };
+        },
+
+        newtons_cradle() {
+          const d = [];
+          const topY = -88;
+          const cordLen = 132;
+          const ballR = 16;
+          const spacing = 34;
+          Vec.line(d, -112, topY, 112, topY, 13, { r: 4.8, ampX: 0.15, ampY: 0.15 });
+          Vec.line(d, -112, topY, -124, 96, 9, { r: 4.6, ampX: 0.15, ampY: 0.15 });
+          Vec.line(d, 112, topY, 124, 96, 9, { r: 4.6, ampX: 0.15, ampY: 0.15 });
+          for (let b = 0; b < 5; b++) {
+            const hx = (b - 2) * spacing;
+            const by = topY + cordLen;
+            const side = b === 0 ? "left" : b === 4 ? "right" : "center";
+            const ballAnim = side !== "center" ? { type: "cradleBall", side, hx, hy: topY, swingAmp: 0.68, freq: 3.1 } : null;
+            for (let s = 1; s <= 5; s++) {
+              const t = s / 6;
+              d.push({ x: hx, y: topY + t * (cordLen - ballR), r: 3.4, ampX: 0, ampY: 0, freq: 2.0, phase: b, anim: ballAnim ? { ...ballAnim } : null });
+            }
+            for (let i = 0; i < 8; i++) {
+              const a = (i / 8) * TWO_PI;
+              d.push({ x: hx + Math.cos(a) * ballR, y: by + Math.sin(a) * ballR, r: 4.4, ampX: 0, ampY: 0, freq: 2.0, phase: a, anim: ballAnim ? { ...ballAnim } : null });
+            }
+            d.push({ x: hx, y: by, r: 6.0, ampX: 0, ampY: 0, freq: 2.0, phase: b, anim: ballAnim ? { ...ballAnim } : null });
+          }
+          return { viscosity: 0.09, skipAutoScale: true, motionMod: { articulated: true }, dots: d };
+        },
+
+        heart() {
+          const d = [];
+          const count = 64;
+          for (let i = 0; i < count; i++) {
+            const t = (i / count) * TWO_PI;
+            const hx = 16 * Math.pow(Math.sin(t), 3);
+            const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+            d.push({ x: hx * 7.6, y: hy * 7.6 - 10, r: 5.2, ampX: 0.3, ampY: 0.3, freq: 2.0, phase: t, anim: { type: "pulse", cx: 0, cy: -10, pulseAmp: 0.16, freq: 3.0 } });
+          }
+          return { viscosity: 0.12, dots: d };
+        },
+
+        headphones() {
+          const half = [];
+          Vec.arc(half, 0, 6, 94, 102, -Math.PI * 0.5, 0.12, 18, { r: 5.0 });
+          Vec.poly(half, [[74, -6], [108, -6], [108, 64], [74, 64]], true, 11, { r: 4.8 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        camera() {
+          const d = [];
+          Vec.poly(d, [[-106, -54], [-44, -54], [-32, -82], [32, -82], [44, -54], [106, -54], [106, 74], [-106, 74]], true, 12, { r: 4.8 });
+          Vec.arc(d, 0, 10, 44, 44, 0, TWO_PI, 22, { r: 4.8 });
+          Vec.arc(d, 0, 10, 22, 22, 0, TWO_PI, 12, { r: 4.2 });
+          d.push({ x: 74, y: -32, r: 5.4, ampX: 0.4, ampY: 0.4, freq: 2.0, phase: 0 });
+          return { viscosity: 0.08, dots: d };
+        },
+
+        gamepad() {
+          const half = [];
+          Vec.cubic(half, 0, -44, 54, -48, 96, -34, 114, 24, 13, { r: 5.0 });
+          Vec.cubic(half, 114, 24, 122, 66, 86, 78, 64, 42, 8, { r: 4.8 });
+          Vec.quad(half, 64, 42, 34, 24, 0, 24, 6, { r: 4.8 });
+          Vec.arc(half, 34, 4, 14, 14, 0, TWO_PI, 6, { r: 4.0 });
+          [[74, -22], [88, -8], [74, 6], [60, -8]].forEach(([bx, by], i) => {
+            half.push({ x: bx, y: by, r: 4.6, ampX: 0.5, ampY: 0.5, freq: 2.4, phase: i });
+          });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        skull() {
+          const half = [];
+          Vec.cubic(half, 0, -108, 66, -108, 86, -54, 74, 4, 15, { r: 5.2 });
+          Vec.poly(half, [[74, 4], [52, 34], [46, 86], [0, 86]], false, 11, { r: 4.8 });
+          Vec.arc(half, 32, -18, 19, 17, 0, TWO_PI, 9, { r: 4.4 });
+          Vec.line(half, 16, 56, 16, 84, 3, { r: 4.0 });
+          Vec.line(half, 32, 56, 32, 84, 3, { r: 4.0 });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        crown() {
+          const half = [];
+          Vec.poly(half, [[0, 68], [86, 68], [104, -36], [52, 16], [0, -64]], false, 12, { r: 5.0 });
+          Vec.line(half, 0, 44, 88, 44, 7, { r: 4.4 });
+          half.push({ x: 0, y: -78, r: 7.0, ampX: 0.5, ampY: 1.2, freq: 2.2, phase: 0 });
+          half.push({ x: 106, y: -50, r: 6.6, ampX: 0.8, ampY: 1.2, freq: 2.2, phase: 0.6 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        sword() {
+          const half = [];
+          Vec.poly(half, [[0, -144], [14, -116], [12, 48], [0, 48]], false, 12, { r: 4.8 });
+          Vec.line(half, 0, -114, 0, 44, 12, { r: 4.0 });
+          Vec.poly(half, [[0, 48], [56, 44], [62, 56], [0, 58]], false, 11, { r: 4.8 });
+          Vec.line(half, 8, 58, 8, 112, 5, { r: 4.6 });
+          Vec.arc(half, 0, 124, 14, 14, -Math.PI * 0.5, Math.PI * 0.5, 5, { r: 4.8 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        shield() {
+          const half = [];
+          Vec.cubic(half, 0, -104, 48, -104, 88, -86, 94, -64, 12, { r: 5.0 });
+          Vec.cubic(half, 94, -64, 92, 18, 56, 78, 0, 118, 15, { r: 5.0 });
+          Vec.line(half, 0, -76, 0, 88, 11, { r: 4.2 });
+          Vec.line(half, 0, -16, 68, -16, 6, { r: 4.2 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        key() {
+          const d = [];
+          Vec.arc(d, -74, 0, 44, 44, 0, TWO_PI, 20, { r: 5.2 });
+          Vec.arc(d, -74, 0, 20, 20, 0, TWO_PI, 10, { r: 4.4 });
+          Vec.line(d, -30, 0, 118, 0, 14, { r: 5.0 });
+          Vec.poly(d, [[68, 0], [68, 34], [84, 34], [84, 16], [98, 16], [98, 38], [114, 38], [114, 0]], false, 11, { r: 4.6 });
+          return { viscosity: 0.08, dots: d };
+        },
+
+        lock() {
+          const half = [];
+          Vec.line(half, 36, -18, 36, -68, 5, { r: 4.8 });
+          Vec.arc(half, 0, -68, 36, 36, -Math.PI * 0.5, 0, 6, { r: 4.8 });
+          Vec.poly(half, [[0, -18], [66, -18], [66, 94], [0, 94]], false, 13, { r: 5.0 });
+          Vec.arc(half, 0, 24, 13, 13, -Math.PI * 0.5, Math.PI * 0.5, 5, { r: 4.2 });
+          Vec.line(half, 6, 36, 10, 62, 3, { r: 4.2 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        clock() {
+          const d = [];
+          Vec.arc(d, 0, 0, 116, 116, 0, TWO_PI, 36, { r: 5.2 });
+          for (let h = 0; h < 12; h++) {
+            const a = (h / 12) * TWO_PI - Math.PI * 0.5;
+            d.push({ x: Math.cos(a) * 94, y: Math.sin(a) * 94, r: h % 3 === 0 ? 5.4 : 4.0, ampX: 0.3, ampY: 0.3, freq: 2.0, phase: h });
+          }
+          Vec.line(d, 0, 0, 0, -76, 7, { r: 4.6, ampX: 0, ampY: 0, anim: { type: "orbit", cx: 0, cy: 0, omega: 2.4, phase: 0 } });
+          Vec.line(d, 0, 0, 48, 0, 5, { r: 4.8, ampX: 0, ampY: 0, anim: { type: "orbit", cx: 0, cy: 0, omega: 0.2, phase: 0 } });
+          d.push({ x: 0, y: 0, r: 7.0, ampX: 0, ampY: 0, freq: 2.0, phase: 0 });
+          return { viscosity: 0.08, dots: d };
+        },
+
+        hourglass() {
+          const half = [];
+          Vec.line(half, 0, -112, 74, -112, 6, { r: 5.0 });
+          Vec.line(half, 0, 112, 74, 112, 6, { r: 5.0 });
+          Vec.cubic(half, 64, -112, 64, -36, 12, -16, 8, 0, 14, { r: 4.8 });
+          Vec.cubic(half, 8, 0, 12, 16, 64, 36, 64, 112, 14, { r: 4.8 });
+          Vec.line(half, 0, 96, 48, 96, 5, { r: 4.2 });
+          const d = Vec.mirrorX(half, true);
+          for (let s = 0; s < 6; s++) {
+            d.push({ x: 0, y: 8 + s * 14, r: 3.8, ampX: 0, ampY: 0, freq: 2.0, phase: s, anim: { type: "flow", x0: 0, y0: 4, dx: 0, dy: 86, flowSpeed: 1.3, flowPhase: s / 6 } });
+          }
+          return { viscosity: 0.08, dots: d };
+        },
+
+        anchor() {
+          const half = [];
+          Vec.arc(half, 0, -96, 18, 18, -Math.PI * 0.5, Math.PI * 0.5, 6, { r: 4.6 });
+          Vec.line(half, 0, -78, 0, 98, 13, { r: 5.0 });
+          Vec.line(half, 0, -48, 54, -48, 5, { r: 4.6 });
+          Vec.cubic(half, 0, 98, 48, 98, 84, 68, 88, 28, 13, { r: 5.0 });
+          Vec.poly(half, [[74, 36], [88, 16], [102, 36]], false, 9, { r: 4.4 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        lightbulb() {
+          const half = [];
+          Vec.cubic(half, 0, -116, 56, -116, 82, -74, 68, -26, 13, { r: 5.0 });
+          Vec.cubic(half, 68, -26, 56, 8, 34, 24, 32, 48, 8, { r: 4.8 });
+          Vec.line(half, 0, 48, 32, 48, 3, { r: 4.6 });
+          Vec.line(half, 0, 68, 28, 68, 3, { r: 4.6 });
+          Vec.line(half, 0, 88, 22, 88, 3, { r: 4.6 });
+          Vec.line(half, 14, 48, 16, -24, 6, { r: 3.8 });
+          Vec.line(half, 0, -34, 16, -24, 2, { r: 3.8 });
+          return { viscosity: 0.09, dots: Vec.mirrorX(half, true) };
+        },
+
+        glasses() {
+          const half = [];
+          Vec.arc(half, 56, 8, 44, 34, 0, TWO_PI, 18, { r: 4.8 });
+          Vec.quad(half, 0, 4, 8, -4, 14, 4, 3, { r: 4.6 });
+          Vec.line(half, 98, -2, 122, -28, 4, { r: 4.4 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        umbrella() {
+          const half = [];
+          Vec.cubic(half, 0, -96, 62, -96, 114, -46, 118, 6, 16, { r: 5.0 });
+          Vec.quad(half, 118, 6, 98, -8, 78, 6, 5, { r: 4.6 });
+          Vec.quad(half, 78, 6, 58, -8, 38, 6, 5, { r: 4.6 });
+          Vec.quad(half, 38, 6, 18, -8, 0, 6, 5, { r: 4.6 });
+          const d = Vec.mirrorX(half, true);
+          Vec.line(d, 0, -112, 0, 84, 15, { r: 4.8 });
+          Vec.arc(d, -18, 84, 18, 18, 0, Math.PI, 7, { r: 4.6 });
+          return { viscosity: 0.08, dots: d };
+        },
+
+        gift() {
+          const half = [];
+          Vec.poly(half, [[0, -44], [84, -44], [84, 96], [0, 96]], false, 13, { r: 4.8 });
+          Vec.poly(half, [[0, -68], [94, -68], [94, -44], [0, -44]], false, 11, { r: 4.8 });
+          Vec.line(half, 16, -68, 16, 96, 12, { r: 4.2 });
+          Vec.cubic(half, 0, -68, 22, -108, 64, -96, 42, -68, 9, { r: 4.6 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        trophy() {
+          const half = [];
+          Vec.line(half, 0, -94, 54, -94, 5, { r: 4.8 });
+          Vec.cubic(half, 54, -94, 54, -34, 34, 4, 0, 12, 11, { r: 4.8 });
+          Vec.cubic(half, 52, -78, 92, -78, 88, -32, 42, -24, 9, { r: 4.4 });
+          Vec.line(half, 10, 12, 12, 66, 5, { r: 4.6 });
+          Vec.poly(half, [[0, 66], [42, 66], [48, 96], [0, 96]], false, 11, { r: 4.8 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        },
+
+        dna() {
+          const d = [];
+          const steps = 28;
+          for (let i = 0; i < steps; i++) {
+            const u = (i / (steps - 1)) * 2 - 1;
+            const y = u * 126;
+            const a = u * Math.PI * 2.4;
+            const x1 = Math.sin(a) * 68;
+            const x2 = -x1;
+            d.push({ x: x1, y, r: 5.0, ampX: 3.8, ampY: 0.9, freq: 2.6, phase: a });
+            d.push({ x: x2, y, r: 5.0, ampX: 3.8, ampY: 0.9, freq: 2.6, phase: a + Math.PI });
+            if (i % 3 === 1) {
+              Vec.line(d, x1 * 0.72, y, x2 * 0.72, y, 3, { r: 3.8, ampX: 2.6, freq: 2.6, phase: a });
+            }
+          }
+          return { viscosity: 0.09, dots: d };
+        },
+
+        atom() {
+          const d = [];
+          Vec.phyllotaxis(d, 0, 0, 18, 18, 12, { r: 5.2, ampX: 1.2, ampY: 1.2, freq: 3.0 });
+          for (let p = 0; p < 3; p++) {
+            const rot = (p * Math.PI) / 3;
+            for (let i = 0; i < 24; i++) {
+              const a = (i / 24) * TWO_PI;
+              const pt = rotate(Math.cos(a) * 126, Math.sin(a) * 44, rot);
+              d.push({ x: pt.x, y: pt.y, r: i % 8 === 0 ? 6.4 : 4.0, ampX: 0, ampY: 0, freq: 2.0, phase: a, anim: { type: "orbit", cx: 0, cy: 0, omega: p % 2 === 0 ? 1.8 : -1.8, phase: 0 } });
+            }
+          }
+          return { viscosity: 0.08, dots: d };
+        },
+
+        eye() {
+          const d = [];
+          Vec.cubic(d, -124, 0, -64, -74, 64, -74, 124, 0, 24, { r: 5.2 });
+          Vec.cubic(d, -124, 0, -64, 74, 64, 74, 124, 0, 24, { r: 5.2 });
+          Vec.arc(d, 0, 0, 44, 44, 0, TWO_PI, 22, { r: 4.8 });
+          Vec.arc(d, 0, 0, 18, 18, 0, TWO_PI, 10, { r: 5.0 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        diamond() {
+          const d = [];
+          Vec.poly(d, [[-64, -74], [64, -74], [116, -18], [0, 108], [-116, -18]], true, 13, { r: 5.0 });
+          Vec.line(d, -116, -18, 116, -18, 15, { r: 4.4 });
+          Vec.poly(d, [[-64, -74], [-42, -18], [0, -74], [42, -18], [64, -74]], false, 12, { r: 4.2 });
+          Vec.line(d, -42, -18, 0, 108, 9, { r: 4.2 });
+          Vec.line(d, 42, -18, 0, 108, 9, { r: 4.2 });
+          return { viscosity: 0.08, dots: d };
+        },
+
+        star() {
+          const d = [];
+          const pts = [];
+          for (let i = 0; i < 10; i++) {
+            const a = (i / 10) * TWO_PI - Math.PI * 0.5;
+            const r = i % 2 === 0 ? 124 : 52;
+            pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+          }
+          Vec.poly(d, pts, true, 12, { r: 4.8 });
+          return { viscosity: 0.08, dots: d };
+        },
+
+        music() {
+          const d = [];
+          Vec.cubic(d, 12, 118, -28, 128, -36, 86, -8, 78, 8, { r: 4.8, ampY: 2.4 });
+          Vec.cubic(d, 12, 118, 18, 42, -18, -56, 12, -124, 18, { r: 5.0, ampY: 2.4 });
+          Vec.cubic(d, 12, -124, 42, -98, 32, -48, -14, -22, 11, { r: 5.0, ampY: 2.4 });
+          Vec.cubic(d, -14, -22, -58, 4, -52, 62, 4, 64, 13, { r: 5.0, ampY: 2.4 });
+          Vec.cubic(d, 4, 64, 48, 64, 52, 16, 14, 10, 10, { r: 4.8, ampY: 2.4 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        infinity() {
+          const d = [];
+          const count = 68;
+          for (let i = 0; i < count; i++) {
+            const t = (i / count) * TWO_PI;
+            const denom = 1 + Math.sin(t) * Math.sin(t);
+            const x = (132 * Math.cos(t)) / denom;
+            const y = (132 * Math.sin(t) * Math.cos(t)) / denom;
+            d.push({ x, y, r: 5.0, ampX: 1.5, ampY: 1.5, freq: 2.2, phase: t * 2 });
+          }
+          return { viscosity: 0.10, dots: d };
+        },
+
+        person() {
+          const d = [];
+          Vec.arc(d, 0, -96, 19, 19, 0, TWO_PI, 14, { r: 4.8 });
+          Vec.line(d, 0, -77, 0, -4, 10, { r: 5.0 });
+          Vec.poly(d, [[-56, -34], [-26, -62], [0, -64], [28, -58], [58, -86]], false, 10, { r: 4.6, ampY: 2.6 });
+          Vec.poly(d, [[0, -4], [-34, 46], [-42, 112]], false, 10, { r: 4.8 });
+          Vec.poly(d, [[0, -4], [34, 42], [54, 104]], false, 10, { r: 4.8 });
+          return { viscosity: 0.09, dots: d };
+        },
+
+        surfer() {
+          const d = [];
+          Vec.cubic(d, -128, 72, -62, 54, -22, -74, 52, -78, 22, { r: 5.0, ampX: 2.5, ampY: 2.4 });
+          Vec.cubic(d, 52, -78, 86, -78, 92, -32, 62, -22, 12, { r: 4.8 });
+          Vec.cubic(d, -92, 42, -32, 34, 24, 24, 78, 12, 16, { r: 4.8, ampY: 3.0 });
+          Vec.arc(d, -12, -52, 13, 13, 0, TWO_PI, 10, { r: 4.4, ampY: 3.0 });
+          Vec.line(d, -12, -39, -14, -4, 6, { r: 4.6, ampY: 3.0 });
+          Vec.poly(d, [[-52, -34], [-14, -32], [28, -42]], false, 9, { r: 4.2, ampY: 3.2 });
+          Vec.poly(d, [[-14, -4], [-34, 14], [-36, 36]], false, 8, { r: 4.4, ampY: 3.0 });
+          Vec.poly(d, [[-14, -4], [14, 10], [22, 26]], false, 8, { r: 4.4, ampY: 3.0 });
+          return { viscosity: 0.10, dots: d };
+        },
+
+        globe() {
+          const d = [];
+          Vec.arc(d, 0, 0, 104, 104, 0, TWO_PI, 36, { r: 5.0 });
+          Vec.arc(d, 0, 0, 52, 104, 0, TWO_PI, 24, { r: 4.0 });
+          Vec.line(d, 0, -104, 0, 104, 14, { r: 4.0 });
+          Vec.line(d, -104, 0, 104, 0, 14, { r: 4.0 });
+          Vec.arc(d, 0, -52, 90, 16, 0, Math.PI, 12, { r: 3.8 });
+          Vec.arc(d, 0, 52, 90, 16, Math.PI, TWO_PI, 12, { r: 3.8 });
+          return { viscosity: 0.08, dots: d };
+        },
+
+        book() {
+          const half = [];
+          Vec.cubic(half, 0, -58, 34, -74, 78, -74, 108, -58, 12, { r: 4.8 });
+          Vec.line(half, 108, -58, 108, 68, 11, { r: 4.8 });
+          Vec.cubic(half, 108, 68, 78, 52, 34, 52, 0, 68, 12, { r: 4.8 });
+          Vec.line(half, 0, -58, 0, 68, 11, { r: 4.4 });
+          Vec.quad(half, 22, -32, 56, -40, 86, -30, 6, { r: 3.8 });
+          Vec.quad(half, 22, -4, 56, -12, 86, -2, 6, { r: 3.8 });
+          Vec.quad(half, 22, 24, 56, 16, 86, 26, 6, { r: 3.8 });
+          return { viscosity: 0.08, dots: Vec.mirrorX(half, true) };
+        }
+      };
+
+      const PHRASE_MAPPINGS = [
+        { phrase: "paper airplane", id: "paper_airplane" },
+        { phrase: "paper plane", id: "paper_airplane" },
+        { phrase: "working car engine", id: "car_engine" },
+        { phrase: "car engine", id: "car_engine" },
+        { phrase: "v8 engine", id: "car_engine" },
+        { phrase: "bouncing ball", id: "bouncing_ball" },
+        { phrase: "rubber ball", id: "bouncing_ball" },
+        { phrase: "bouncy ball", id: "bouncing_ball" },
+        { phrase: "bouncing basketball", id: "bouncing_basketball" },
+        { phrase: "moving car", id: "moving_car" },
+        { phrase: "driving car", id: "moving_car" },
+        { phrase: "speeding car", id: "moving_car" },
+        { phrase: "race car", id: "moving_car" },
+        { phrase: "moving train", id: "moving_train" },
+        { phrase: "steam train", id: "moving_train" },
+        { phrase: "newtons cradle", id: "newtons_cradle" },
+        { phrase: "newton cradle", id: "newtons_cradle" },
+        { phrase: "solar system", id: "solar_system" },
+        { phrase: "ferris wheel", id: "ferris_wheel" },
+        { phrase: "eiffel tower", id: "eiffel" },
+        { phrase: "statue of liberty", id: "statue_of_liberty" },
+        { phrase: "hot air balloon", id: "hot_air_balloon" },
+        { phrase: "palm tree", id: "palm_tree" },
+        { phrase: "ice cream", id: "ice_cream" },
+        { phrase: "ocean wave", id: "wave" },
+        { phrase: "grand piano", id: "piano" },
+        { phrase: "t rex", id: "dinosaur" }
+      ];
+
+      const ARCHETYPE_SYNONYMS = [
+        { keys: ["airplane", "aeroplane", "plane", "aircraft", "airliner", "jet", "fighter", "biplane", "boeing", "airbus", "flight"], id: "airplane" },
+        { keys: ["helicopter", "chopper"], id: "helicopter" },
+        { keys: ["rocket", "spaceship", "shuttle", "missile", "starship"], id: "rocket" },
+        { keys: ["ufo", "saucer", "alien", "spacesaucer"], id: "ufo" },
+        { keys: ["satellite", "probe"], id: "satellite" },
+        { keys: ["balloon"], id: "hot_air_balloon" },
+        { keys: ["engine", "motor", "piston", "pistons", "cylinder", "crankshaft", "v8"], id: "car_engine" },
+        { keys: ["ball", "basketball", "tennis", "soccer", "dodgeball"], id: "bouncing_ball" },
+        { keys: ["cradle", "pendulum", "pendulums"], id: "newtons_cradle" },
+        { keys: ["gear", "gears", "cog", "cogs", "cogwheel", "mechanism", "machine"], id: "gears" },
+        { keys: ["car", "vehicle", "supercar", "porsche", "ferrari", "racecar", "sedan", "taxi", "police"], id: "moving_car" },
+        { keys: ["truck", "lorry", "pickup", "van", "bus", "ambulance", "firetruck"], id: "truck" },
+        { keys: ["motorcycle", "motorbike", "chopper", "scooter"], id: "motorcycle" },
+        { keys: ["bicycle", "bike", "cycle"], id: "bicycle" },
+        { keys: ["skateboard", "skateboarder", "skater", "kickflip", "ollie"], id: "skateboard" },
+        { keys: ["train", "locomotive", "railway", "subway"], id: "moving_train" },
+        { keys: ["sailboat", "boat", "ship", "yacht", "vessel", "cruise"], id: "sailboat" },
+        { keys: ["submarine", "sub", "uboat"], id: "submarine" },
+        { keys: ["solar", "planet", "planets", "orbit", "galaxy", "cosmos", "universe"], id: "solar_system" },
+        { keys: ["saturn"], id: "saturn" },
+        { keys: ["astronaut", "spaceman", "cosmonaut"], id: "astronaut" },
+        { keys: ["ferris", "carnival"], id: "ferris_wheel" },
+        { keys: ["windmill", "turbine"], id: "windmill" },
+        { keys: ["cat", "kitten", "kitty", "feline"], id: "cat" },
+        { keys: ["dog", "puppy", "hound", "pug", "retriever"], id: "dog" },
+        { keys: ["lion", "tiger", "leopard", "cheetah"], id: "lion" },
+        { keys: ["wolf", "fox", "coyote", "husky"], id: "wolf" },
+        { keys: ["bear", "panda", "grizzly", "polar"], id: "bear" },
+        { keys: ["bunny", "rabbit", "hare"], id: "bunny" },
+        { keys: ["elephant", "mammoth"], id: "elephant" },
+        { keys: ["giraffe"], id: "giraffe" },
+        { keys: ["horse", "pony", "stallion", "mustang", "zebra"], id: "horse" },
+        { keys: ["unicorn", "pegasus"], id: "unicorn" },
+        { keys: ["penguin"], id: "penguin" },
+        { keys: ["owl"], id: "owl" },
+        { keys: ["flamingo", "swan", "crane", "heron"], id: "flamingo" },
+        { keys: ["bat", "vampire"], id: "bat" },
+        { keys: ["bird", "eagle", "hawk", "phoenix", "dove", "falcon", "parrot"], id: "bird" },
+        { keys: ["butterfly", "moth", "fairy", "wings"], id: "butterfly" },
+        { keys: ["bee", "wasp", "hornet", "bumblebee"], id: "bee" },
+        { keys: ["spider", "tarantula", "arachnid"], id: "spider" },
+        { keys: ["dolphin", "porpoise"], id: "dolphin" },
+        { keys: ["whale", "orca"], id: "whale" },
+        { keys: ["shark", "fish", "goldfish", "salmon", "tuna"], id: "shark" },
+        { keys: ["octopus", "squid", "kraken"], id: "octopus" },
+        { keys: ["jellyfish"], id: "jellyfish" },
+        { keys: ["turtle", "tortoise"], id: "turtle" },
+        { keys: ["crab", "lobster", "scorpion"], id: "crab" },
+        { keys: ["frog", "toad"], id: "frog" },
+        { keys: ["snake", "serpent", "cobra", "python", "viper"], id: "snake" },
+        { keys: ["dragon", "wyvern", "monster"], id: "dragon" },
+        { keys: ["dinosaur", "dino", "trex", "rex", "raptor", "godzilla"], id: "dinosaur" },
+        { keys: ["ghost", "spirit", "phantom", "spooky"], id: "ghost" },
+        { keys: ["robot", "bot", "android", "ai", "cyborg", "mech"], id: "robot" },
+        { keys: ["wizard", "mage", "witch", "sorcerer", "magic"], id: "wizard" },
+        { keys: ["liberty"], id: "statue_of_liberty" },
+        { keys: ["pizza", "slice"], id: "pizza" },
+        { keys: ["burger", "hamburger", "cheeseburger", "sandwich"], id: "burger" },
+        { keys: ["icecream", "cone", "gelato"], id: "ice_cream" },
+        { keys: ["donut", "doughnut", "bagel"], id: "donut" },
+        { keys: ["cake", "cupcake", "birthday", "pastry"], id: "cake" },
+        { keys: ["coffee", "tea", "mug", "cup", "latte", "espresso"], id: "coffee" },
+        { keys: ["apple", "fruit"], id: "apple" },
+        { keys: ["banana"], id: "banana" },
+        { keys: ["strawberry", "berry"], id: "strawberry" },
+        { keys: ["palm", "tropical", "island"], id: "palm_tree" },
+        { keys: ["cactus", "desert", "succulent"], id: "cactus" },
+        { keys: ["tree", "forest", "oak", "pine"], id: "tree" },
+        { keys: ["rose", "flower", "lotus", "sunflower", "bloom", "tulip"], id: "rose" },
+        { keys: ["mushroom", "toadstool", "fungi"], id: "mushroom" },
+        { keys: ["sun", "sunshine", "day"], id: "sun" },
+        { keys: ["moon", "crescent", "night", "lunar"], id: "moon" },
+        { keys: ["cloud", "clouds", "rain", "storm", "weather"], id: "cloud" },
+        { keys: ["rainbow"], id: "rainbow" },
+        { keys: ["lightning", "thunder", "bolt", "electricity", "electric"], id: "lightning" },
+        { keys: ["snowflake", "snow", "winter", "ice", "frost"], id: "snowflake" },
+        { keys: ["mountain", "mountains", "peak", "hill", "alps"], id: "mountain" },
+        { keys: ["volcano", "eruption", "lava"], id: "volcano" },
+        { keys: ["tornado", "hurricane", "twister", "cyclone", "vortex"], id: "tornado" },
+        { keys: ["wave", "waves", "ocean", "sea", "surf", "water"], id: "wave" },
+        { keys: ["fire", "flame", "campfire", "bonfire"], id: "campfire" },
+        { keys: ["eiffel", "paris", "tower"], id: "eiffel" },
+        { keys: ["castle", "fortress", "palace", "kingdom"], id: "castle" },
+        { keys: ["house", "home", "cabin", "cottage"], id: "house" },
+        { keys: ["pyramid", "egypt", "sphinx"], id: "pyramid" },
+        { keys: ["lighthouse", "beacon"], id: "lighthouse" },
+        { keys: ["heart", "love", "valentine", "pulse"], id: "heart" },
+        { keys: ["guitar", "violin", "instrument", "ukulele"], id: "guitar" },
+        { keys: ["piano", "keyboard", "grand"], id: "piano" },
+        { keys: ["headphones", "headset", "audio"], id: "headphones" },
+        { keys: ["camera", "photo", "photography", "lens"], id: "camera" },
+        { keys: ["gamepad", "controller", "gaming", "console", "video"], id: "gamepad" },
+        { keys: ["skull", "skeleton", "pirate"], id: "skull" },
+        { keys: ["crown", "king", "queen", "royal"], id: "crown" },
+        { keys: ["sword", "blade", "katana", "knight", "dagger"], id: "sword" },
+        { keys: ["shield", "armor", "defense"], id: "shield" },
+        { keys: ["key", "unlock"], id: "key" },
+        { keys: ["lock", "padlock", "security"], id: "lock" },
+        { keys: ["clock", "watch", "time", "timer"], id: "clock" },
+        { keys: ["hourglass", "sandglass"], id: "hourglass" },
+        { keys: ["anchor", "nautical", "navy", "harbor"], id: "anchor" },
+        { keys: ["lightbulb", "bulb", "idea", "lamp"], id: "lightbulb" },
+        { keys: ["glasses", "eyeglasses", "sunglasses", "spectacles"], id: "glasses" },
+        { keys: ["umbrella", "parasol"], id: "umbrella" },
+        { keys: ["gift", "present", "box", "surprise"], id: "gift" },
+        { keys: ["trophy", "cup", "award", "winner", "champion"], id: "trophy" },
+        { keys: ["dna", "helix", "gene", "biology"], id: "dna" },
+        { keys: ["atom", "quantum", "physics", "electron", "science"], id: "atom" },
+        { keys: ["eye", "vision", "sight", "look"], id: "eye" },
+        { keys: ["diamond", "gem", "jewel", "crystal"], id: "diamond" },
+        { keys: ["star", "stars", "sparkle"], id: "star" },
+        { keys: ["music", "clef", "song", "melody", "note"], id: "music" },
+        { keys: ["infinity", "loop", "forever", "eternal"], id: "infinity" },
+        { keys: ["person", "human", "man", "woman", "boy", "girl", "dancer", "runner", "athlete", "hero"], id: "person" },
+        { keys: ["surfer", "surfing", "surfboard"], id: "surfer" },
+        { keys: ["globe", "earth", "world", "sphere"], id: "globe" },
+        { keys: ["book", "novel", "read", "reading", "library", "notebook"], id: "book" }
+      ];
+
+      function singularizeWord(w) {
+        if (w.length <= 3) return w;
+        if (w.endsWith("ies") && w.length > 4) return w.slice(0, -3) + "y";
+        if (w.endsWith("ves") && w.length > 4) return w.slice(0, -3) + "f";
+        if (w.endsWith("sses") || w.endsWith("shes") || w.endsWith("ches") || w.endsWith("xes")) return w.slice(0, -2);
+        if (w.endsWith("s") && !w.endsWith("ss") && !w.endsWith("us") && !w.endsWith("is")) return w.slice(0, -1);
+        return w;
+      }
+
+      // Context-aware procedural multi-part synthesizer for offline fallback
+      function synthesizeDomainEmblem(tokens, lowerPrompt) {
+        const d = [];
+        const joined = ` ${tokens.join(" ")} `;
+        const hasCue = (rx) => rx.test(joined);
+
+        if (hasCue(/\b(person|man|woman|boy|girl|human|runner|dancer|ninja|samurai|athlete|player|hero|character)\b/)) {
+          // Expressive dynamic human figure silhouette
+          Vec.arc(d, 0, -96, 18, 18, 0, TWO_PI, 12, { r: 4.8 });
+          Vec.line(d, 0, -78, 0, -10, 9, { r: 5.0 });
+          Vec.poly(d, [[-58, -32], [-28, -62], [0, -64], [32, -56], [62, -84]], false, 11, { r: 4.6, ampY: 2.8 });
+          Vec.poly(d, [[0, -10], [-36, 42], [-44, 108]], false, 11, { r: 4.8 });
+          Vec.poly(d, [[0, -10], [34, 38], [56, 98]], false, 11, { r: 4.8 });
+        } else if (hasCue(/\b(fly|wing|air|sky|aero|glid|drone|craft|aviator|bird)\b/)) {
+          Vec.line(d, -110, 0, 110, 0, 15, { r: 4.8 });
+          Vec.poly(d, [[-20, 0], [-65, -85], [-85, -75], [-50, 0]], false, 11, { r: 4.6 });
+          Vec.poly(d, [[-20, 0], [-65, 85], [-85, 75], [-50, 0]], false, 11, { r: 4.6 });
+          Vec.poly(d, [[75, 0], [115, -32], [115, 32], [75, 0]], false, 10, { r: 4.4 });
+        } else if (hasCue(/\b(wheel|drive|road|roll|cart|wagon|rover|tank|tractor)\b/)) {
+          Vec.poly(d, [[-95, 20], [-95, -25], [-40, -55], [45, -55], [95, -15], [95, 20]], true, 12, { r: 4.8 });
+          Vec.arc(d, -55, 30, 24, 24, 0, TWO_PI, 12, { r: 4.6 });
+          Vec.arc(d, 55, 30, 24, 24, 0, TWO_PI, 12, { r: 4.6 });
+        } else if (hasCue(/\b(build|hall|museum|temple|bridge|arch|monument|city|hotel|school|skyscraper)\b/)) {
+          Vec.poly(d, [[-110, -35], [0, -95], [110, -35]], true, 12, { r: 4.8 });
+          Vec.line(d, -115, 85, 115, 85, 15, { r: 5.0 });
+          for (const cx of [-75, -25, 25, 75]) {
+            Vec.line(d, cx, -35, cx, 85, 8, { r: 4.6 });
+          }
+        } else {
+          // Organic Lissajous / ribbon sculpture derived from prompt signature (never a generic star)
+          let hash = 2166136261;
+          for (let i = 0; i < lowerPrompt.length; i++) {
+            hash ^= lowerPrompt.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+          }
+          const freqA = 2 + (Math.abs(hash) % 3);
+          const freqB = 3 + (Math.abs(hash >> 4) % 3);
+          const phase = ((Math.abs(hash >> 8) % 12) / 12) * Math.PI;
+          const count = 88;
+          for (let i = 0; i < count; i++) {
+            const t = (i / count) * TWO_PI;
+            d.push({
+              x: Math.sin(freqA * t + phase) * 116,
+              y: Math.sin(freqB * t) * 104,
+              r: 4.6 + 1.1 * Math.cos(t * 2),
+              ampX: 1.8,
+              ampY: 1.8,
+              freq: 2.2,
+              phase: t
+            });
+          }
+        }
+        return d;
+      }
+
+      function inferPromptMotionMod(promptText) {
+        const lower = promptText.toLowerCase().trim();
+        const tokens = lower.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+        const hasWord = (...list) => list.some((w) => tokens.includes(w));
+        return {
+          spin: hasWord("spinning", "rotating", "twirling", "whirling", "spin", "rotate", "wheel", "galaxy", "tornado", "fan"),
+          bounce: hasWord("jumping", "bouncing", "hopping", "leaping", "jump", "bounce", "ball", "basketball", "skateboard", "kangaroo", "frog"),
+          fly: hasWord("flying", "soaring", "floating", "hovering", "fly", "float", "bird", "airplane", "plane", "dragon", "butterfly", "rocket", "ufo", "astronaut"),
+          drive: hasWord("moving", "driving", "racing", "speeding", "rolling", "car", "train", "truck", "motorcycle", "bicycle"),
+          explode: hasWord("exploding", "bursting", "pulse", "pulsing", "beating", "heart", "star", "fireworks"),
+          sizeScale: hasWord("giant", "huge", "massive", "big") ? 1.12 : hasWord("tiny", "mini", "small", "little") ? 0.72 : 1.0
+        };
+      }
+
+      function synthesizeWithEmbeddedAI(promptText) {
+        const lower = promptText.toLowerCase().trim();
+        let workingText = ` ${lower.replace(/[^a-z0-9\s]/g, " ")} `;
+        const tokensAll = workingText.trim().split(/\s+/).filter(Boolean);
+        const motionMod = inferPromptMotionMod(promptText);
+
+        const matchedIds = [];
+        for (const pm of PHRASE_MAPPINGS) {
+          const needle = ` ${pm.phrase} `;
+          if (workingText.includes(needle)) {
+            if (!matchedIds.includes(pm.id)) matchedIds.push(pm.id);
+            workingText = workingText.replace(needle, " ");
+          }
+        }
+
+        const remainingTokens = workingText.trim().split(/\s+/).filter(Boolean);
+        for (const tok of remainingTokens) {
+          const sing = singularizeWord(tok);
+          for (const entry of ARCHETYPE_SYNONYMS) {
+            if (entry.keys.includes(tok) || entry.keys.includes(sing)) {
+              if (!matchedIds.includes(entry.id)) matchedIds.push(entry.id);
+              break;
+            }
+          }
+          if (matchedIds.length >= 2) break;
+        }
+
+        let composedDots = [];
+        let viscosity = 0.08;
+        let skipAutoScale = false;
+
+        if (matchedIds.length === 1) {
+          const spec = VECTOR_SCULPTURES[matchedIds[0]]();
+          composedDots = spec.dots.map((d) => ({ ...d, anim: d.anim ? { ...d.anim } : null }));
+          viscosity = spec.viscosity;
+          skipAutoScale = Boolean(spec.skipAutoScale);
+          if (spec.motionMod) {
+            Object.assign(motionMod, spec.motionMod);
+            if (spec.motionMod.articulated) {
+              if (matchedIds[0] === "bouncing_ball" || matchedIds[0] === "bouncing_basketball") motionMod.bounce = false;
+              if (matchedIds[0] === "gears" || matchedIds[0] === "solar_system" || matchedIds[0] === "ferris_wheel") motionMod.spin = false;
+            }
+          }
+        } else if (matchedIds.length >= 2) {
+          const specA = VECTOR_SCULPTURES[matchedIds[0]]();
+          const specB = VECTOR_SCULPTURES[matchedIds[1]]();
+          viscosity = (specA.viscosity + specB.viscosity) * 0.5;
+          for (let i = 0; i < 64; i++) {
+            const d = specA.dots[Math.floor((i / 64) * specA.dots.length)];
+            composedDots.push({ ...d, x: d.x * 0.56 - 72, y: d.y * 0.56 - 6, r: Math.max(3.6, d.r * 0.82), anim: null });
+          }
+          for (let i = 0; i < 64; i++) {
+            const d = specB.dots[Math.floor((i / 64) * specB.dots.length)];
+            composedDots.push({ ...d, x: d.x * 0.56 + 74, y: d.y * 0.56 + 8, r: Math.max(3.6, d.r * 0.82), anim: null });
+          }
+        } else {
+          composedDots = synthesizeDomainEmblem(tokensAll, lower);
+        }
+
+        return normalizeDotSpec({
+          viscosity,
+          skipAutoScale,
+          dots: composedDots,
+          motionMod
+        });
+      }
+
+      // =========================================================================
+      // 10. UNIFIED DUAL-ENGINE ORCHESTRATOR
+      //     Runs Vision-to-Centerline (gemini-3.1-flash-lite-image) AND
+      //     Structured Vector Primitives (gemini-3-flash-preview) in parallel,
+      //     fusing pixel-accurate silhouettes with semantic motion kinematics!
+      // =========================================================================
+      async function generateDotFormation(promptText) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), AI_ENDPOINTS.networkTimeoutMs);
+
+        try {
+          const [visionRes, vectorRes] = await Promise.allSettled([
+            queryVisionSilhouette(promptText, controller.signal),
+            queryGeminiVectorBlueprint(promptText, controller.signal)
+          ]);
+
+          clearTimeout(timeoutId);
+
+          const hasVision = visionRes.status === "fulfilled" && visionRes.value?.dots?.length >= 16;
+          const hasVector = vectorRes.status === "fulfilled" && vectorRes.value?.spec?.dots?.length >= 16;
+
+          if (hasVision && hasVector) {
+            // Fuses exact visual silhouette with AI semantic motion kinematics
+            return {
+              ...visionRes.value,
+              motionMod: {
+                ...inferPromptMotionMod(promptText),
+                ...vectorRes.value.motionMod
+              }
+            };
+          }
+
+          if (hasVector) {
+            return vectorRes.value.spec;
+          }
+
+          if (hasVision) {
+            return {
+              ...visionRes.value,
+              motionMod: inferPromptMotionMod(promptText)
+            };
+          }
+
+          throw new Error("Both live AI engines returned empty results");
+        } catch (_) {
+          clearTimeout(timeoutId);
+          await new Promise((resolve) => setTimeout(resolve, 160));
+          return synthesizeWithEmbeddedAI(promptText);
+        }
+      }
+
+      // =========================================================================
+      // 11. CRITICALLY DAMPED SPRING-DAMPER & C^4 CROSSFADE ANIMATION LOOP
+      // =========================================================================
+      let currentState = createAutoState(true);
+      let nextState = null;
+      let slotMapping = null;
+      let isTransitioning = false;
+      let isGenerating = false;
+      let elapsedInState = 0;
+      let transitionElapsed = 0;
+      let transitionDuration = 2.6;
+      let globalTime = 0;
+      let lastTimestamp = null;
+
+      const physX = new Float64Array(MAX_DOTS);
+      const physY = new Float64Array(MAX_DOTS);
+      const physR = new Float64Array(MAX_DOTS);
+      const physVx = new Float64Array(MAX_DOTS);
+      const physVy = new Float64Array(MAX_DOTS);
+      const physVr = new Float64Array(MAX_DOTS);
+      let physInitialized = false;
+
+      function startTransitionTo(targetState, duration = 2.4) {
+        const fromEval = evaluateStateWithVelocity(currentState, globalTime);
+        const toEval = evaluateStateWithVelocity(targetState, globalTime + duration * 0.5);
+        slotMapping = computeOptimalMapping(fromEval.dots, toEval.dots);
+        nextState = targetState;
+        isTransitioning = true;
+        transitionElapsed = 0;
+        transitionDuration = duration;
+      }
+
+      function updateOpticalFilter(viscosity, avgRadius) {
+        // Completely disengage metaball goo filter for crisp silhouettes (viscosity <= 0.14)
+        const liquidStrength = Math.max(0, Math.min(1, (viscosity - 0.14) / 0.82));
+        const blurStd = (2.2 + liquidStrength * 5.8) * Math.max(0.55, Math.min(1.25, avgRadius / 11));
+        const alphaSlope = 6.5 + liquidStrength * 7.5;
+        const alphaShift = -(2.4 + liquidStrength * 3.1);
+
+        gooBlur.setAttribute("stdDeviation", blurStd.toFixed(2));
+        gooMatrix.setAttribute(
+          "values",
+          `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${alphaSlope.toFixed(2)} ${alphaShift.toFixed(2)}`
+        );
+        gooLayer.style.opacity = liquidStrength < 0.04 ? "0" : Math.min(1, 0.25 + liquidStrength * 0.85).toFixed(2);
+      }
+
+      function stepPhysics(dt) {
+        const clampedDt = Math.min(0.05, Math.max(0.001, dt));
+        globalTime += clampedDt;
+
+        if (!isTransitioning && currentState.mode === "auto") {
+          elapsedInState += clampedDt;
+          if (elapsedInState >= currentState.holdDuration) {
+            startTransitionTo(createAutoState(false), randomRange(2.2, 3.0));
+          }
+        }
+
+        let targetDots;
+        let targetViscosity;
+
+        if (isTransitioning && nextState) {
+          transitionElapsed += clampedDt;
+          const u = Math.min(1, transitionElapsed / transitionDuration);
+          const s = smootherstepC4(u);
+          const dsDt = smootherstepC4Derivative(u) / transitionDuration;
+
+          const evalA = evaluateStateWithVelocity(currentState, globalTime);
+          const evalB = evaluateStateWithVelocity(nextState, globalTime);
+
+          targetDots = new Array(MAX_DOTS);
+          for (let i = 0; i < MAX_DOTS; i++) {
+            const j = slotMapping ? slotMapping[i] : i;
+            const a = evalA.dots[i];
+            const b = evalB.dots[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dr = b.r - a.r;
+
+            targetDots[i] = {
+              x: a.x + dx * s,
+              y: a.y + dy * s,
+              r: a.r + dr * s,
+              vx: a.vx + (b.vx - a.vx) * s + dx * dsDt,
+              vy: a.vy + (b.vy - a.vy) * s + dy * dsDt,
+              vr: a.vr + (b.vr - a.vr) * s + dr * dsDt
+            };
+          }
+          targetViscosity = evalA.viscosity + (evalB.viscosity - evalA.viscosity) * s;
+
+          if (u >= 1) {
+            currentState = nextState;
+            nextState = null;
+            slotMapping = null;
+            isTransitioning = false;
+            elapsedInState = 0;
+          }
+        } else {
+          const evalCurr = evaluateStateWithVelocity(currentState, globalTime);
+          targetDots = evalCurr.dots;
+          targetViscosity = evalCurr.viscosity;
+        }
+
+        if (!physInitialized) {
+          for (let i = 0; i < MAX_DOTS; i++) {
+            physX[i] = targetDots[i].x;
+            physY[i] = targetDots[i].y;
+            physR[i] = targetDots[i].r;
+            physVx[i] = targetDots[i].vx || 0;
+            physVy[i] = targetDots[i].vy || 0;
+            physVr[i] = targetDots[i].vr || 0;
+          }
+          physInitialized = true;
+        }
+
+        // Feed-forward critically damped spring-damper solver
+        const omega = 11.5;
+        const omegaSq = omega * omega;
+        const twoOmega = 2 * omega;
+        const subSteps = 3;
+        const h = clampedDt / subSteps;
+
+        for (let step = 0; step < subSteps; step++) {
+          for (let i = 0; i < MAX_DOTS; i++) {
+            const td = targetDots[i];
+            const ax = omegaSq * (td.x - physX[i]) + twoOmega * ((td.vx || 0) - physVx[i]);
+            const ay = omegaSq * (td.y - physY[i]) + twoOmega * ((td.vy || 0) - physVy[i]);
+            const ar = omegaSq * (td.r - physR[i]) + twoOmega * ((td.vr || 0) - physVr[i]);
+
+            physVx[i] += ax * h;
+            physVy[i] += ay * h;
+            physVr[i] += ar * h;
+
+            physX[i] += physVx[i] * h;
+            physY[i] += physVy[i] * h;
+            physR[i] = Math.max(0, physR[i] + physVr[i] * h);
+          }
+        }
+
+        let activeRadiusSum = 0;
+        let activeCount = 0;
+
+        for (let i = 0; i < MAX_DOTS; i++) {
+          const r = physR[i];
+          if (r <= 0.12) {
+            bridgeEls[i].setAttribute("r", "0");
+            coreEls[i].setAttribute("r", "0");
+          } else {
+            activeRadiusSum += r;
+            activeCount++;
+            const xStr = physX[i].toFixed(2);
+            const yStr = physY[i].toFixed(2);
+            bridgeEls[i].setAttribute("cx", xStr);
+            bridgeEls[i].setAttribute("cy", yStr);
+            bridgeEls[i].setAttribute("r", r.toFixed(2));
+
+            coreEls[i].setAttribute("cx", xStr);
+            coreEls[i].setAttribute("cy", yStr);
+            coreEls[i].setAttribute("r", (r * 0.84).toFixed(2));
+          }
+        }
+
+        const avgRadius = activeCount > 0 ? activeRadiusSum / activeCount : 10;
+        updateOpticalFilter(targetViscosity, avgRadius);
+      }
+
+      function animate(timestamp) {
+        if (lastTimestamp === null) lastTimestamp = timestamp;
+        const dt = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+        stepPhysics(dt);
+        requestAnimationFrame(animate);
+      }
+
+      // =========================================================================
+      // 12. UI PROMPT INTERACTION WIRING
+      // =========================================================================
+      let statusTimeout = null;
+      function showStatus(text, persist = false) {
+        if (statusTimeout) {
+          clearTimeout(statusTimeout);
+          statusTimeout = null;
+        }
+        statusPill.textContent = text;
+        statusPill.classList.add("visible");
+        if (!persist) {
+          statusTimeout = setTimeout(() => {
+            statusPill.classList.remove("visible");
+          }, 3200);
+        }
+      }
+
+      function hideStatus() {
+        if (statusTimeout) {
+          clearTimeout(statusTimeout);
+          statusTimeout = null;
+        }
+        statusPill.classList.remove("visible");
+      }
+
+      function openPromptBar() {
+        controlsRow.classList.add("hidden");
+        promptForm.classList.remove("hidden");
+        promptInput.focus();
+      }
+
+      function closePromptBar() {
+        promptForm.classList.add("hidden");
+        controlsRow.classList.remove("hidden");
+      }
+
+      openPromptBtn.addEventListener("click", openPromptBar);
+      cancelPromptBtn.addEventListener("click", closePromptBar);
+
+      promptInput.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closePromptBar();
+        }
+      });
+
+      autoBtn.addEventListener("click", () => {
+        autoBtn.classList.add("hidden");
+        openPromptBtn.classList.remove("active");
+        hideStatus();
+        startTransitionTo(createAutoState(false), 2.2);
+      });
+
+      promptForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const text = promptInput.value.trim();
+        if (!text || isGenerating) return;
+
+        isGenerating = true;
+        closePromptBar();
+        showStatus(`Shaping "${text}"…`, true);
+        startTransitionTo(createThinkingState(), 1.1);
+
+        try {
+          const spec = await generateDotFormation(text);
+          startTransitionTo(createCustomState(spec), 1.8);
+          autoBtn.classList.remove("hidden");
+          openPromptBtn.classList.add("active");
+          showStatus(text, false);
+        } catch (err) {
+          startTransitionTo(createAutoState(false), 1.8);
+          showStatus("Could not generate shape", false);
+        } finally {
+          isGenerating = false;
+        }
+      });
+
+      window.addEventListener("load", () => {
+        requestAnimationFrame(animate);
+      });
+    })();
+  </script>
+</body>
+</html>
